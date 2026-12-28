@@ -1,0 +1,153 @@
+<resources>
+    <string name="app_name">ESL Schrijver</string>
+    <string name="designs">Ontwerpen</string>
+    <string name="cancel">Annuleren</string>
+    <string name="retry">Opnieuw</string>
+    <string name="open_settings">Instellingen</string>
+
+    <string name="tag">Tag</string>
+    <string name="no_tag">Nog geen tag gekoppeld</string>
+    <string name="scan">Zoeken</string>
+    <string name="scan_title">Tags in de buurt</string>
+    <string name="scan_busy">Zoeken… Houd je telefoon dicht bij de tag.</string>
+    <string name="scan_finished">Zoeken klaar. Tik op een tag om te koppelen.</string>
+    <string name="scan_nothing">Geen tag gevonden. Controleer de batterijen en of de tag niet met een ander apparaat verbonden is.</string>
+    <string name="signal">Signaal %1$d dBm</string>
+
+    <string name="preview">Voorbeeld van de tag. Versleep een onderdeel of de foto. Maat en volgorde kun je ook hieronder aanpassen.</string>
+    <string name="rotate">Draaien</string>
+    <string-array name="orientations">
+        <item>Liggend</item>
+        <item>Staand</item>
+        <item>Liggend, ondersteboven</item>
+        <item>Staand, ondersteboven</item>
+    </string-array>
+
+
+    <string name="text_hint">Typ je tekst</string>
+    <string name="text_too_long">Deze tekst past niet helemaal in het tekstvak.</string>
+    <string name="size">Grootte</string>
+    <string name="color">Kleur</string>
+    <string name="black">Zwart</string>
+    <string name="red">Rood</string>
+    <string name="white">Wit</string>
+    <string name="font">Lettertype</string>
+    <string name="font_sans">Schreefloos</string>
+    <string name="font_serif">Schreef</string>
+    <string name="font_mono">Vaste breedte</string>
+    <string name="position">Positie</string>
+    <string name="left">Links</string>
+    <string name="center">Midden</string>
+    <string name="right">Rechts</string>
+    <string name="top">Boven</string>
+    <string name="bottom">Onder</string>
+    <string name="bold">Vet</string>
+
+    <string name="photo">Afbeelding</string>
+    <string name="choose_photo">Afbeelding kiezen</string>
+    <string name="other_photo">Andere kiezen</string>
+    <string name="remove_photo">Weghalen</string>
+    <string name="photo_help">Sleep op een lege plek in het voorbeeld om te schuiven en knijp om te zoomen.</string>
+    <string name="dither">Rasteren (mooier voor foto\'s)</string>
+    <string name="photo_red">Rood gebruiken</string>
+
+    <string name="led">Lampje</string>
+    <string name="led_blink">Knipperen</string>
+    <string name="led_steady">Branden</string>
+    <string name="led_red">Rood</string>
+    <string name="led_green">Groen</string>
+    <string name="led_blue">Blauw</string>
+    <string name="led_start">Aanzetten</string>
+    <string name="led_stop">Stoppen</string>
+    <string name="led_help">Het lampje gaat door tot je op Stoppen drukt. Houd de app open en je telefoon in de buurt. Dat kost veel batterij, vooral bij Branden.</string>
+    <string name="led_swatch">Gekozen kleur</string>
+    <string name="expanded">Uitgeklapt</string>
+    <string name="collapsed">Ingeklapt</string>
+
+    <string name="save">Opslaan</string>
+    <string name="send">Versturen</string>
+    <string name="save_title">Ontwerp opslaan</string>
+    <string name="update">Bijwerken</string>
+    <string name="save_as_new">Als nieuw</string>
+    <string name="name">Naam</string>
+    <string name="name_required">Vul een naam in</string>
+    <string name="saved">Ontwerp opgeslagen</string>
+    <string name="open">Openen</string>
+    <string name="unsaved_title">Wijzigingen niet opgeslagen</string>
+    <string name="unsaved_text">Als je dit ontwerp opent, raak je de wijzigingen in je huidige ontwerp kwijt.</string>
+
+    <string name="back">Terug</string>
+    <string name="no_designs">Nog geen ontwerpen. Maak er een op het hoofdscherm en tik op Opslaan.</string>
+    <string name="more_options">Opties voor %1$s</string>
+    <string name="send_direct">Direct versturen</string>
+    <string name="rename">Naam wijzigen</string>
+    <string name="duplicate">Dupliceren</string>
+    <string name="copy_name">%1$s (kopie)</string>
+    <string name="delete">Verwijderen</string>
+    <string name="delete_title">Ontwerp verwijderen?</string>
+    <string name="delete_text">\"%1$s\" wordt definitief verwijderd.</string>
+
+    <string name="status_searching">%1$s zoeken…</string>
+    <string name="status_connecting">Verbinden…</string>
+    <string name="status_paired">%1$s is gekoppeld</string>
+    <string name="status_sending">Versturen… %1$d%%</string>
+    <string name="status_sent">Verstuurd. Het scherm ververst nu, dat duurt ongeveer 17 seconden.</string>
+    <string name="status_already_present">Dit ontwerp staat al op de tag.</string>
+    <string name="status_led">Lampje instellen…</string>
+    <string name="status_led_blink">Lampje knippert</string>
+    <string name="status_led_steady">Lampje brandt</string>
+    <string name="status_led_off">Lampje uit</string>
+
+    <string name="error_bluetooth_off">Bluetooth staat uit.</string>
+    <string name="error_scan">Zoeken is niet gelukt. Wacht een halve minuut en probeer het opnieuw.</string>
+    <string name="error_permission">De app heeft geen toestemming voor Bluetooth.</string>
+    <string name="error_no_tag">Koppel eerst een tag op het hoofdscherm.</string>
+    <string name="error_not_found">%1$s zendt niets uit. Verbreek andere verbindingen, haal de batterijen er 10 seconden uit en probeer het opnieuw.</string>
+    <string name="error_connect">Verbinden met de tag is niet gelukt.</string>
+    <string name="error_connection_lost">De verbinding met de tag is weggevallen.</string>
+    <string name="error_not_supported">Deze tag heeft geen ondersteunde firmware.</string>
+    <string name="error_no_answer">De tag geeft geen antwoord.</string>
+    <string name="error_wrong_size">Deze tag heeft %1$d×%2$d pixels. De app werkt alleen met tags van 128×250.</string>
+    <string name="error_upload">Het versturen is misgegaan.</string>
+    <string name="error_photo">Deze afbeelding kan niet worden geopend.</string>
+    <string name="error_open">Dit ontwerp kan niet worden geopend.</string>
+    <string name="error_save">Opslaan is niet gelukt.</string>
+
+    <string name="permission_title">Toestemming nodig</string>
+    <string name="permission_text">Zonder toestemming voor Bluetooth kan de app geen tags vinden. Je kunt dit aanzetten bij de instellingen van de app.</string>
+    <string name="location_title">Zet locatie aan</string>
+    <string name="location_text">Op deze Android-versie kan een telefoon alleen Bluetooth-tags vinden als locatie aanstaat. De app gebruikt je locatie niet.</string>
+    <string name="on">Aan</string>
+    <string name="off">Uit</string>
+    <string name="error_led">De tag kon het lampje niet bedienen.</string>
+    <string name="error_no_led">Deze tag meldt geen lampje.</string>
+    <string name="error_led_lost">De verbinding is weg en het lampje kan nog aan staan. Houd je telefoon bij de tag en tik op Stoppen of Opnieuw.</string>
+
+    <string name="parts">Onderdelen</string>
+    <string name="add_text">Tekst toevoegen</string>
+    <string name="add_shape">Vorm toevoegen</string>
+    <string name="parts_help">Tik in het voorbeeld op een onderdeel om het te kiezen. Sleep om te verplaatsen. Een hoek maakt het groter of kleiner, een zijkant breder of hoger.</string>
+    <string-array name="part_kinds">
+        <item>Rechthoek</item>
+        <item>Afgeronde rechthoek</item>
+        <item>Cirkel of ovaal</item>
+        <item>Lijn</item>
+        <item>Driehoek</item>
+        <item>Tekstvak</item>
+    </string-array>
+    <string name="text_label">Tekst: %1$s</string>
+    <string name="drag_layer">Versleep om de volgorde te wijzigen</string>
+    <string name="undo">Ongedaan</string>
+    <string name="to_front">Naar voren</string>
+    <string name="to_back">Naar achteren</string>
+    <string name="none">Geen</string>
+    <string name="fill">Vulling</string>
+    <string name="line_color">Kleur van de lijn</string>
+    <string name="stroke">Rand</string>
+    <string name="stroke_width">Randdikte: %1$d</string>
+    <string name="stroke_width_name">Randdikte</string>
+    <string name="width">Breedte: %1$d</string>
+    <string name="width_name">Breedte</string>
+    <string name="height">Hoogte: %1$d</string>
+    <string name="height_name">Hoogte</string>
+</resources>

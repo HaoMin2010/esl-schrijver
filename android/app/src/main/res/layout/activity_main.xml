@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/main" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" app:menu="@menu/main" app:title="@string/app_name" />
+    <com.example.eslschrijver.ui.TagPreviewView android:id="@+id/preview" android:layout_width="match_parent" android:layout_height="190dp" android:layout_marginHorizontal="16dp" android:contentDescription="@string/preview" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingHorizontal="16dp" android:paddingVertical="4dp">
+        <TextView android:id="@+id/orientation_text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:accessibilityLiveRegion="polite" android:textColor="@color/text_secondary" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/undo_button" style="@style/Button.Esl.Outlined" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:text="@string/undo" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/rotate_button" style="@style/Button.Esl.Outlined" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/rotate" />
+    </LinearLayout>
+    <androidx.core.widget.NestedScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <com.google.android.material.card.MaterialCardView style="@style/Card.Esl">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:padding="16dp">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView style="@style/Heading.Esl" android:text="@string/tag" />
+                        <TextView android:id="@+id/tag_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_secondary" />
+                    </LinearLayout>
+                    <com.google.android.material.button.MaterialButton android:id="@+id/scan_button" style="@style/Button.Esl.Outlined" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/scan" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+            <com.google.android.material.card.MaterialCardView style="@style/Card.Esl">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                    <TextView style="@style/Heading.Esl" android:text="@string/parts" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                        <com.google.android.material.button.MaterialButton android:id="@+id/add_text_button" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="8dp" android:paddingHorizontal="4dp" android:text="@string/add_text" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/add_shape_button" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingHorizontal="4dp" android:text="@string/add_shape" />
+                    </LinearLayout>
+                    <TextView android:id="@+id/parts_help" style="@style/Label.Esl" android:text="@string/parts_help" />
+                    <androidx.recyclerview.widget.RecyclerView android:id="@+id/layer_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:nestedScrollingEnabled="false" />
+                    <LinearLayout android:id="@+id/part_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                        <TextView android:id="@+id/part_title" style="@style/Heading.Esl" android:layout_marginTop="16dp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                            <com.google.android.material.button.MaterialButton android:id="@+id/layer_up_button" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="8dp" android:paddingHorizontal="4dp" android:text="@string/to_front" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/layer_down_button" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingHorizontal="4dp" android:text="@string/to_back" />
+                        </LinearLayout>
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                            <com.google.android.material.button.MaterialButton android:id="@+id/turn_part_button" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="8dp" android:paddingHorizontal="4dp" android:text="@string/rotate" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/copy_part_button" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="8dp" android:paddingHorizontal="4dp" android:text="@string/duplicate" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/delete_part_button" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingHorizontal="4dp" android:text="@string/delete" />
+                        </LinearLayout>
+                        <LinearLayout android:id="@+id/text_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                            <com.google.android.material.textfield.TextInputLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:hint="@string/text_hint">
+                                <com.google.android.material.textfield.TextInputEditText android:id="@+id/text_input" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="textMultiLine|textCapSentences" android:maxLines="4" android:saveEnabled="false" />
+                            </com.google.android.material.textfield.TextInputLayout>
+                            <TextView android:id="@+id/text_warning" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="@string/text_too_long" android:textColor="@color/red_light" />
+                            <TextView style="@style/Label.Esl" android:text="@string/size" />
+                            <com.google.android.material.slider.Slider android:id="@+id/size_slider" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/size" android:saveEnabled="false" android:stepSize="1" android:valueFrom="10" android:valueTo="100" android:value="32" />
+                            <TextView style="@style/Label.Esl" android:text="@string/color" />
+                            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/color_group" style="@style/ToggleGroup.Esl" app:checkedButton="@id/color_black">
+                                <com.google.android.material.button.MaterialButton android:id="@+id/color_black" style="@style/Button.Esl.Toggle" android:text="@string/black" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/color_red" style="@style/Button.Esl.Toggle" android:text="@string/red" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/color_white" style="@style/Button.Esl.Toggle" android:text="@string/white" />
+                            </com.google.android.material.button.MaterialButtonToggleGroup>
+                            <TextView style="@style/Label.Esl" android:text="@string/font" />
+                            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/font_group" style="@style/ToggleGroup.Esl" app:checkedButton="@id/font_sans">
+                                <com.google.android.material.button.MaterialButton android:id="@+id/font_sans" style="@style/Button.Esl.Toggle" android:text="@string/font_sans" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/font_serif" style="@style/Button.Esl.Toggle" android:text="@string/font_serif" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/font_mono" style="@style/Button.Esl.Toggle" android:text="@string/font_mono" />
+                            </com.google.android.material.button.MaterialButtonToggleGroup>
+                            <TextView style="@style/Label.Esl" android:text="@string/position" />
+                            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/horizontal_group" style="@style/ToggleGroup.Esl" app:checkedButton="@id/align_center">
+                                <com.google.android.material.button.MaterialButton android:id="@+id/align_left" style="@style/Button.Esl.Toggle" android:text="@string/left" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/align_center" style="@style/Button.Esl.Toggle" android:text="@string/center" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/align_right" style="@style/Button.Esl.Toggle" android:text="@string/right" />
+                            </com.google.android.material.button.MaterialButtonToggleGroup>
+                            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/vertical_group" style="@style/ToggleGroup.Esl" app:checkedButton="@id/align_middle">
+                                <com.google.android.material.button.MaterialButton android:id="@+id/align_top" style="@style/Button.Esl.Toggle" android:text="@string/top" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/align_middle" style="@style/Button.Esl.Toggle" android:text="@string/center" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/align_bottom" style="@style/Button.Esl.Toggle" android:text="@string/bottom" />
+                            </com.google.android.material.button.MaterialButtonToggleGroup>
+                            <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/bold_switch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:saveEnabled="false" android:text="@string/bold" />
+                        </LinearLayout>
+                        <LinearLayout android:id="@+id/shape_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                            <TextView android:id="@+id/fill_label" style="@style/Label.Esl" android:text="@string/fill" />
+                            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/fill_group" style="@style/ToggleGroup.Esl">
+                                <com.google.android.material.button.MaterialButton android:id="@+id/fill_none" style="@style/Button.Esl.Toggle" android:text="@string/none" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/fill_black" style="@style/Button.Esl.Toggle" android:text="@string/black" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/fill_red" style="@style/Button.Esl.Toggle" android:text="@string/red" />
+                                <com.google.android.material.button.MaterialButton android:id="@+id/fill_white" style="@style/Button.Esl.Toggle" android:text="@string/white" />
+                            </com.google.android.material.button.MaterialButtonToggleGroup>
+                            <LinearLayout android:id="@+id/stroke_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                                <TextView style="@style/Label.Esl" android:text="@string/stroke" />
+                                <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/stroke_group" style="@style/ToggleGroup.Esl">
+                                    <com.google.android.material.button.MaterialButton android:id="@+id/stroke_none" style="@style/Button.Esl.Toggle" android:text="@string/none" />
+                                    <com.google.android.material.button.MaterialButton android:id="@+id/stroke_black" style="@style/Button.Esl.Toggle" android:text="@string/black" />
+                                    <com.google.android.material.button.MaterialButton android:id="@+id/stroke_red" style="@style/Button.Esl.Toggle" android:text="@string/red" />
+                                    <com.google.android.material.button.MaterialButton android:id="@+id/stroke_white" style="@style/Button.Esl.Toggle" android:text="@string/white" />
+                                </com.google.android.material.button.MaterialButtonToggleGroup>
+                                <LinearLayout android:id="@+id/stroke_width_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                                    <TextView android:id="@+id/stroke_width_label" style="@style/Label.Esl" />
+                                    <com.google.android.material.slider.Slider android:id="@+id/stroke_width_slider" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/stroke_width_name" android:saveEnabled="false" android:stepSize="1" android:valueFrom="1" android:valueTo="20" android:value="1" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+                        <TextView android:id="@+id/width_label" style="@style/Label.Esl" />
+                        <com.google.android.material.slider.Slider android:id="@+id/width_slider" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/width_name" android:saveEnabled="false" android:stepSize="1" android:valueFrom="1" android:valueTo="250" android:value="1" />
+                        <TextView android:id="@+id/height_label" style="@style/Label.Esl" />
+                        <com.google.android.material.slider.Slider android:id="@+id/height_slider" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/height_name" android:saveEnabled="false" android:stepSize="1" android:valueFrom="1" android:valueTo="250" android:value="1" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+            <com.google.android.material.card.MaterialCardView style="@style/Card.Esl">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                    <TextView style="@style/Heading.Esl" android:text="@string/photo" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                        <com.google.android.material.button.MaterialButton android:id="@+id/photo_button" style="@style/Button.Esl.Outlined" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:text="@string/choose_photo" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/remove_photo_button" style="@style/Button.Esl.Outlined" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/remove_photo" />
+                    </LinearLayout>
+                    <LinearLayout android:id="@+id/photo_options" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                        <TextView style="@style/Label.Esl" android:text="@string/photo_help" />
+                        <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/dither_switch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:saveEnabled="false" android:text="@string/dither" />
+                        <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/photo_red_switch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:saveEnabled="false" android:text="@string/photo_red" />
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+            <com.google.android.material.card.MaterialCardView style="@style/Card.Esl">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                    <com.google.android.material.button.MaterialButton android:id="@+id/led_header" style="@style/Widget.MaterialComponents.Button.TextButton" android:layout_width="match_parent" android:layout_height="56dp" android:gravity="start|center_vertical" android:insetTop="0dp" android:insetBottom="0dp" android:letterSpacing="0" android:paddingHorizontal="16dp" android:text="@string/led" android:textAllCaps="false" android:textColor="@color/white" android:textSize="16sp" app:iconGravity="end" app:iconTint="@color/white" />
+                    <LinearLayout android:id="@+id/led_content" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingBottom="16dp">
+                        <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/led_mode" style="@style/ToggleGroup.Esl" app:checkedButton="@id/led_blink">
+                            <com.google.android.material.button.MaterialButton android:id="@+id/led_blink" style="@style/Button.Esl.Toggle" android:text="@string/led_blink" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/led_steady" style="@style/Button.Esl.Toggle" android:text="@string/led_steady" />
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
+                        <View android:id="@+id/led_swatch" android:layout_width="match_parent" android:layout_height="24dp" android:layout_marginTop="8dp" android:contentDescription="@string/led_swatch" />
+                        <TextView style="@style/Label.Esl" android:text="@string/led_red" />
+                        <com.google.android.material.slider.Slider android:id="@+id/led_red" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/led_red" android:stepSize="1" android:valueFrom="0" android:valueTo="1" android:value="1" />
+                        <TextView style="@style/Label.Esl" android:text="@string/led_green" />
+                        <com.google.android.material.slider.Slider android:id="@+id/led_green" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/led_green" android:stepSize="1" android:valueFrom="0" android:valueTo="1" android:value="0" />
+                        <TextView style="@style/Label.Esl" android:text="@string/led_blue" />
+                        <com.google.android.material.slider.Slider android:id="@+id/led_blue" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/led_blue" android:stepSize="1" android:valueFrom="0" android:valueTo="1" android:value="0" />
+                        <TextView style="@style/Label.Esl" android:text="@string/led_help" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
+                            <com.google.android.material.button.MaterialButton android:id="@+id/led_start" style="@style/Button.Esl.Filled" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:layout_weight="1" android:text="@string/led_start" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/led_stop" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/led_stop" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+    <include android:id="@+id/status" layout="@layout/view_status" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="16dp" android:paddingVertical="8dp">
+        <com.google.android.material.button.MaterialButton android:id="@+id/save_button" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="56dp" android:layout_marginEnd="8dp" android:layout_weight="1" android:text="@string/save" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/send_button" style="@style/Button.Esl.Filled" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="2" android:text="@string/send" />
+    </LinearLayout>
+</LinearLayout>

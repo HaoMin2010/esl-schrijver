@@ -11,6 +11,16 @@ Zet je eigen tekst, vormen en foto's op een elektronisch prijskaartje (ESL). Het
 3. Voeg tekst, vormen of een foto toe en sleep alles op zijn plek.
 4. Tik op **Versturen**. Na ongeveer 17 seconden staat het op je tag.
 
+## Liever een app?
+
+Voor Android 10 en nieuwer is er ook een app, met dezelfde functies.
+
+1. Download [ESL-Schrijver.apk](https://github.com/HaoMin2010/esl-schrijver/releases/latest/download/ESL-Schrijver.apk) op je telefoon en open het bestand.
+2. Android vraagt of je apps uit deze bron wilt toestaan. Dat is normaal bij een app die niet uit de Play Store komt.
+3. Tik op **Installeren**.
+
+De app en de website bewaren hun ontwerpen apart van elkaar.
+
 ## Wat heb je nodig?
 
 - Een prijskaartje van 2,13 inch (128×250 pixels, zwart/wit/rood), zoals de Hanshow Stellar-M3N@.
@@ -20,11 +30,11 @@ Safari en Firefox ondersteunen geen Web Bluetooth. Op een iPhone of iPad kun je 
 
 ## Privacy
 
-Je ontwerpen en foto's blijven in je eigen browser. De pagina stuurt niets naar internet en praat alleen via Bluetooth met je tag.
+Je ontwerpen en foto's blijven op je eigen apparaat. De website en de app sturen ze niet naar internet en praten alleen via Bluetooth met je tag. De app kan ze wel meenemen in de back-up van je telefoon, als die aanstaat.
 
 ## Voor ontwikkelaars
 
-Gewone HTML, CSS en JavaScript, zonder bouwstap of libraries.
+De website is gewone HTML, CSS en JavaScript, zonder bouwstap of libraries.
 
 | Bestand | Inhoud |
 |---|---|
@@ -38,4 +48,6 @@ Gewone HTML, CSS en JavaScript, zonder bouwstap of libraries.
 
 Testen met Node.js: `node --test test.mjs`
 
-Lokaal openen kan via een webserver op `localhost`; rechtstreeks het bestand openen werkt niet.
+De broncode van de app staat in de map `android`. Open die map in Android Studio.
+
+De website lokaal openen kan via een webserver op `localhost`; rechtstreeks het bestand openen werkt niet.

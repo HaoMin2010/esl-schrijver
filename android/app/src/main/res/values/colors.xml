@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="red">#FFB3261E</color>
+    <color name="red_dark">#FF8C1D18</color>
+    <color name="red_light">#FFFF8A80</color>
+    <color name="background">#FF121212</color>
+    <color name="surface">#FF1E1E1E</color>
+    <color name="outline">#FF5F5F5F</color>
+    <color name="text_secondary">#FFBDBDBD</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+    <!-- Blauw komt op de tag niet voor en valt dus altijd op. -->
+    <color name="selection">#FF1E88E5</color>
+    <color name="layer_selected">#FF3A2A2A</color>
+</resources>

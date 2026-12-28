@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="designs/" />
+        <include domain="sharedpref" path="tag.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="designs/" />
+        <include domain="sharedpref" path="tag.xml" />
+    </device-transfer>
+</data-extraction-rules>
