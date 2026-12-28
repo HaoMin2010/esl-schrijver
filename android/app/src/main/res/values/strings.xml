@@ -84,6 +84,11 @@
     <string name="saved">Ontwerp opgeslagen</string>
     <string name="open">Openen</string>
     <string name="unsaved_title">Wijzigingen niet opgeslagen</string>
+    <string name="other_projects">Zie mijn andere projecten</string>
+    <string name="projects_url" translatable="false">https://haomin2010.github.io/</string>
+    <string name="error_browser">Er is geen browser om de pagina te openen.</string>
+    <string name="new_project">Nieuw project</string>
+    <string name="new_project_text">Als je een nieuw project begint, raak je de wijzigingen in je huidige ontwerp kwijt. Sla het eerst op als je het wilt bewaren.</string>
     <string name="unsaved_text">Als je dit ontwerp opent, raak je de wijzigingen in je huidige ontwerp kwijt.</string>
 
     <string name="back">Terug</string>

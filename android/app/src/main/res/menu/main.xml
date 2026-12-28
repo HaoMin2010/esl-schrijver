@@ -10,4 +10,8 @@
         android:checkable="true"
         android:title="@string/advanced"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/action_projects"
+        android:title="@string/other_projects"
+        app:showAsAction="never" />
 </menu>

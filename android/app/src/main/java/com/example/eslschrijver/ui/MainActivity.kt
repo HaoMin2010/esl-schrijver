@@ -1,5 +1,6 @@
 package com.example.eslschrijver.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -16,6 +17,7 @@ import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.widget.doAfterTextChanged
@@ -101,6 +103,7 @@ class MainActivity : AppCompatActivity() {
         toolbar.setOnMenuItemClickListener {
             when (it.itemId) {
                 R.id.action_designs -> chooseDesign.launch(Intent(this@MainActivity, DesignsActivity::class.java))
+                R.id.action_projects -> openProjects()
                 R.id.action_advanced -> {
                     model.switchAdvanced(!it.isChecked)
                     showMessage(if (model.advanced) R.string.advanced_on else R.string.advanced_off)
@@ -249,6 +252,7 @@ class MainActivity : AppCompatActivity() {
         preview.onPlace = model::place
         preview.onTurn = { id, degrees, gesture -> model.turnPart(id, degrees, "$gesture") }
 
+        newButton.setOnClickListener { startNew() }
         undoButton.setOnClickListener { model.undo() }
         rotateButton.setOnClickListener { model.turnTag() }
         saveButton.setOnClickListener { save() }
@@ -503,6 +507,27 @@ class MainActivity : AppCompatActivity() {
                 neutral = R.string.save_as_new, onNeutral = { model.save(it, asNew = true) },
             ) { model.save(it, asNew = false) }
         }
+    }
+
+    private fun openProjects() {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, getString(R.string.projects_url).toUri()))
+        } catch (_: ActivityNotFoundException) {
+            showMessage(R.string.error_browser)
+        }
+    }
+
+    private fun startNew() {
+        if (!model.hasUnsavedChanges) {
+            model.startNew()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.unsaved_title)
+            .setMessage(R.string.new_project_text)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.new_project) { _, _ -> model.startNew() }
+            .show()
     }
 
     private fun openDesign(id: String) {

@@ -72,6 +72,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var savedPhoto: Bitmap? = null
     private var selectedId: Int? = null
 
+    /** Telt mee met openen en nieuw, zodat trage taken niet in een ander project terechtkomen. */
+    private var project = 0
+
     private val history = ArrayDeque<Step>()
     private var lastGroup: String? = null
     private var lastEdit = 0L
@@ -339,6 +342,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun load(uri: Uri, flatten: Boolean, use: (Bitmap) -> Unit) {
+        val started = project
         viewModelScope.launch {
             val loaded = withContext(Dispatchers.IO) {
                 try {
@@ -349,7 +353,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     null
                 }
             }
-            if (loaded == null) _messages.send(R.string.error_photo) else use(loaded)
+            if (loaded == null) _messages.send(R.string.error_photo) else if (started == project) use(loaded)
         }
     }
 
@@ -357,6 +361,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         remember()
         photo = null
         _screen.value = draw(_screen.value.design)
+    }
+
+    /** Begint met een leeg ontwerp. Tags en instellingen blijven zoals ze zijn. */
+    fun startNew() {
+        project++
+        clearHistory()
+        photo = null
+        savedDesign = Design()
+        savedPhoto = null
+        _screen.value = draw(savedDesign)
     }
 
     fun open(id: String) {
@@ -368,6 +382,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (design == null) {
                 _messages.send(R.string.error_open)
             } else {
+                project++
                 clearHistory()
                 photo = picture
                 pictures.clear()
@@ -383,6 +398,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val design = _screen.value.design.let { it.copy(name = name, id = if (asNew) null else it.id) }
         val picture = photo
         val parts = pictures.toMap()
+        val started = project
         viewModelScope.launch {
             val saved = withContext(Dispatchers.IO) {
                 try {
@@ -394,9 +410,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (saved == null) {
                 _messages.send(R.string.error_save)
             } else {
-                savedDesign = saved
-                savedPhoto = picture
-                _screen.value = draw(_screen.value.design.copy(id = saved.id, name = saved.name))
+                if (started == project) {
+                    savedDesign = saved
+                    savedPhoto = picture
+                    _screen.value = draw(_screen.value.design.copy(id = saved.id, name = saved.name))
+                }
                 _messages.send(R.string.saved)
             }
         }
