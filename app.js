@@ -23,6 +23,8 @@ let history = [];
 let lastGroup = null;
 let lastEdit = 0;
 let saved = { design: JSON.stringify(design), photo };
+/** Telt mee met openen en nieuw, zodat trage taken niet in een ander project terechtkomen. */
+let project = 0;
 /** Onderdelen voor en na de laatste kwartslag, om zonder verlies terug te kunnen draaien. */
 let turnMemory = { before: [], after: null };
 
@@ -141,8 +143,10 @@ async function readPhoto(blob) {
 const photoBlob = () => photo && new Promise((resolve) => { photo.toBlob(resolve, 'image/jpeg', 0.92); });
 
 async function setPhoto(file) {
+  const started = project;
   try {
     const loaded = await readPhoto(file);
+    if (started !== project) return;
     remember();
     photo = loaded;
     design = { ...design, zoom: 1, offsetX: 0, offsetY: 0 };
@@ -534,17 +538,42 @@ click(ui.save, async () => {
     title: 'Ontwerp opslaan', name: design.name, ok: known ? 'Bijwerken' : 'Opslaan', other: known ? 'Als nieuw' : '',
   });
   if (choice === 'cancel') return;
+  const started = project;
+  const picture = photo;
+  const copy = { ...design, name, id: choice === 'other' ? null : design.id };
   try {
-    const stored = await store.save({ ...design, name, id: choice === 'other' ? null : design.id }, await photoBlob());
-    design = { ...design, id: stored.id, name };
-    saved = { design: JSON.stringify(stored), photo };
-    show();
+    const stored = await store.save(copy, await photoBlob());
+    if (started === project) {
+      design = { ...design, id: stored.id, name };
+      saved = { design: JSON.stringify(stored), photo: picture };
+      show();
+    }
     toast('Ontwerp opgeslagen');
     if (!ui.designs.hidden) showDesigns(); // de lijst kan intussen al geopend zijn
   } catch (e) {
     console.error(e);
     toast('Opslaan is niet gelukt.');
   }
+});
+
+/** Begint met een leeg ontwerp. Tags en opgeslagen ontwerpen blijven zoals ze zijn. */
+click(ui.newProject, async () => {
+  if (isUnsaved()) {
+    const { choice } = await ask({
+      title: 'Wijzigingen niet opgeslagen',
+      text: 'Als je een nieuw project begint, raak je de wijzigingen in je huidige ontwerp kwijt. Sla het eerst op als je het wilt bewaren.',
+      ok: 'Nieuw project',
+    });
+    if (choice !== 'ok') return;
+  }
+  project += 1;
+  design = D.newDesign();
+  photo = null;
+  saved = { design: JSON.stringify(design), photo };
+  history = [];
+  lastGroup = null;
+  selectedId = null;
+  show();
 });
 
 async function openDesign(id) {
@@ -560,6 +589,7 @@ async function openDesign(id) {
     const entry = await store.load(id);
     photo = entry.photo && await readPhoto(entry.photo);
     design = entry.design;
+    project += 1;
     saved = { design: JSON.stringify(design), photo };
     history = [];
     lastGroup = null;

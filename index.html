@@ -7,8 +7,8 @@
   <meta name="description" content="Zet je eigen tekst, vormen en foto's op een elektronisch prijskaartje. Gratis, zonder account en zonder installatie.">
   <meta name="theme-color" content="#121212">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=1.1">
-  <script type="module" src="app.js?v=1.1"></script>
+  <link rel="stylesheet" href="style.css?v=1.2">
+  <script type="module" src="app.js?v=1.2"></script>
 </head>
 <body>
   <header>
@@ -25,8 +25,9 @@
   <main id="editor">
     <section class="stage">
       <canvas id="preview" tabindex="0" aria-label="Voorbeeld van de tag. Versleep een onderdeel of de foto. Met de pijltjestoetsen verplaats je het gekozen onderdeel."></canvas>
-      <div class="row">
-        <p id="orientation" class="grow" aria-live="polite"></p>
+      <p id="orientation" aria-live="polite"></p>
+      <div class="row even">
+        <button id="newProject">Nieuw project</button>
         <button id="undo">Ongedaan</button>
         <button id="rotate">Draaien</button>
       </div>
@@ -149,10 +150,12 @@
 
       <section id="app" class="card">
         <h2>App voor Android</h2>
-        <p>Liever een app op je telefoon? Hij doet hetzelfde als deze pagina en is gratis. Werkt op Android 10 en nieuwer.</p>
+        <p>Liever een app op je telefoon? De app is gratis en kan alles wat deze pagina kan. In de app zit ook een Advanced mode, met onder andere QR-codes, vrij draaien, tekenen, eigen kleuren en een lampje dat je zelf programmeert. Werkt op Android 10 en nieuwer.</p>
         <a class="button" href="https://github.com/HaoMin2010/esl-schrijver/releases/latest/download/ESL-Schrijver.apk">App downloaden</a>
         <p>Open daarna het bestand en tik op Installeren. Android vraagt eerst of je apps uit deze bron wilt toestaan. Dat komt doordat de app niet in de Play Store staat.</p>
       </section>
+
+      <p class="more"><a href="https://haomin2010.github.io/">Zie mijn andere projecten</a></p>
     </div>
   </main>
 
