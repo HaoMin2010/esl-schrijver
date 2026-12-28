@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ESL Schrijver</title>
+  <meta name="description" content="Zet je eigen tekst, vormen en foto's op een elektronisch prijskaartje. Gratis, zonder account en zonder installatie.">
+  <meta name="theme-color" content="#121212">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <button id="back" class="icon" aria-label="Terug" hidden>←</button>
+    <img src="icon.svg" alt="" width="36" height="36">
+    <div class="title">
+      <h1 id="title">ESL Schrijver</h1>
+      <p id="subtitle"></p>
+    </div>
+    <button id="openHelp" class="text">Hulp</button>
+    <button id="openDesigns" class="text">Ontwerpen</button>
+  </header>
+
+  <main id="editor">
+    <section class="stage">
+      <canvas id="preview" tabindex="0" aria-label="Voorbeeld van de tag. Versleep een onderdeel of de foto. Met de pijltjestoetsen verplaats je het gekozen onderdeel."></canvas>
+      <div class="row">
+        <p id="orientation" class="grow" aria-live="polite"></p>
+        <button id="undo">Ongedaan</button>
+        <button id="rotate">Draaien</button>
+      </div>
+    </section>
+
+    <div class="cards">
+      <section id="noBluetooth" class="card warning" hidden>
+        <h2>Versturen kan niet in deze browser</h2>
+        <p id="noBluetoothText"></p>
+      </section>
+
+      <section id="intro" class="card" hidden>
+        <h2>Zo werkt het</h2>
+        <ol>
+          <li>Tik op <b>Tag zoeken</b> en kies je tag. Zijn naam begint met <b>ATC_</b>.</li>
+          <li>Voeg tekst, vormen of een foto toe.</li>
+          <li>Tik op <b>Versturen</b>. Na ongeveer 17 seconden staat het op je tag.</li>
+        </ol>
+        <div class="row">
+          <button id="closeIntro">Begrepen</button>
+          <button id="introHelp" class="text">Mijn tag staat er niet bij</button>
+        </div>
+      </section>
+
+      <section class="card row">
+        <div class="grow">
+          <h2>Tag</h2>
+          <p id="tagText"></p>
+        </div>
+        <button id="scan">Tag zoeken</button>
+      </section>
+
+      <section class="card">
+        <h2>Onderdelen</h2>
+        <div class="row even">
+          <button id="addText">Tekst toevoegen</button>
+          <button id="addShape" aria-expanded="false" aria-controls="shapes">Vorm toevoegen</button>
+        </div>
+        <div id="shapes" class="menu" hidden></div>
+        <p id="partsHelp">Tik in het voorbeeld op een onderdeel om het te kiezen. Sleep om te verplaatsen. Een hoek maakt het groter of kleiner, een zijkant breder of hoger.</p>
+        <ul id="layers"></ul>
+
+        <div id="partPanel" hidden>
+          <h2 id="partTitle"></h2>
+          <div class="row even">
+            <button id="toFront">Naar voren</button>
+            <button id="toBack">Naar achteren</button>
+          </div>
+          <div class="row even">
+            <button id="turnPart">Draaien</button>
+            <button id="copyPart">Dupliceren</button>
+            <button id="deletePart">Verwijderen</button>
+          </div>
+
+          <div id="textPanel">
+            <label for="text">Tekst</label>
+            <textarea id="text" rows="2" placeholder="Typ je tekst"></textarea>
+            <p id="textWarning" class="error" role="status">Deze tekst past niet helemaal in het tekstvak.</p>
+            <label for="textSize">Grootte: <output id="textSizeValue"></output></label>
+            <input id="textSize" type="range" min="10" max="100">
+            <div class="choices" data-name="textColor" data-label="Kleur" data-options="Zwart,Rood,Wit"></div>
+            <div class="choices" data-name="font" data-label="Lettertype" data-options="Schreefloos,Schreef,Vaste breedte"></div>
+            <div class="choices" data-name="horizontal" data-label="Positie" data-options="Links,Midden,Rechts"></div>
+            <div class="choices" data-name="vertical" data-label="Hoogte in het vak" data-options="Boven,Midden,Onder"></div>
+            <label class="switch"><span>Vet</span><input id="bold" type="checkbox" role="switch"></label>
+          </div>
+
+          <div id="shapePanel">
+            <div class="choices" data-name="fill" data-label="Vulling" data-options="Geen,Zwart,Rood,Wit"></div>
+            <div id="strokePanel">
+              <div class="choices" data-name="stroke" data-label="Rand" data-options="Geen,Zwart,Rood,Wit"></div>
+              <div id="strokeWidthPanel">
+                <label for="strokeWidth">Randdikte: <output id="strokeWidthValue"></output></label>
+                <input id="strokeWidth" type="range" min="1" max="20">
+              </div>
+            </div>
+          </div>
+
+          <label for="partWidth">Breedte: <output id="partWidthValue"></output></label>
+          <input id="partWidth" type="range" min="1" max="250">
+          <label for="partHeight">Hoogte: <output id="partHeightValue"></output></label>
+          <input id="partHeight" type="range" min="1" max="250">
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Afbeelding</h2>
+        <div class="row">
+          <button id="choosePhoto">Afbeelding kiezen</button>
+          <button id="removePhoto" hidden>Weghalen</button>
+          <input id="photoFile" type="file" accept="image/*" hidden>
+        </div>
+        <div id="photoOptions" hidden>
+          <p>Sleep op een lege plek in het voorbeeld om de afbeelding te schuiven.</p>
+          <label for="zoom">Zoom</label>
+          <input id="zoom" type="range" min="-1.6" max="2.3" step="0.01">
+          <label class="switch"><span>Rasteren (mooier voor foto's)</span><input id="dither" type="checkbox" role="switch"></label>
+          <label class="switch"><span>Rood gebruiken</span><input id="photoRed" type="checkbox" role="switch"></label>
+        </div>
+      </section>
+
+      <details class="card">
+        <summary><h2>Lampje</h2></summary>
+        <div class="choices" data-name="ledMode" data-label="Wat moet het lampje doen?" data-options="Knipperen,Branden"></div>
+        <div id="ledSwatch" role="img" aria-label="Gekozen kleur"></div>
+        <label class="switch"><span>Rood</span><input id="ledRed" type="checkbox" role="switch" checked></label>
+        <label class="switch"><span>Groen</span><input id="ledGreen" type="checkbox" role="switch"></label>
+        <label class="switch"><span>Blauw</span><input id="ledBlue" type="checkbox" role="switch"></label>
+        <p>Het lampje gaat door tot je op Stoppen drukt. Houd deze pagina open en blijf in de buurt. Dat kost veel batterij, vooral bij Branden.</p>
+        <div class="row even">
+          <button id="ledStart" class="filled">Aanzetten</button>
+          <button id="ledStop">Stoppen</button>
+        </div>
+      </details>
+    </div>
+  </main>
+
+  <main id="designs" hidden>
+    <p id="noDesigns">Nog geen ontwerpen. Maak er een op het hoofdscherm en tik op Opslaan.</p>
+    <ul id="designList"></ul>
+  </main>
+
+  <footer>
+    <div id="status" hidden>
+      <div class="row">
+        <p id="statusText" class="grow" role="status"></p>
+        <button id="retry" class="text">Opnieuw</button>
+      </div>
+      <progress id="progress" max="100"></progress>
+    </div>
+    <div id="actions" class="row">
+      <button id="save">Opslaan</button>
+      <button id="send" class="filled">Versturen</button>
+    </div>
+  </footer>
+
+  <dialog id="ask">
+    <form method="dialog">
+      <h2 id="askTitle"></h2>
+      <p id="askText"></p>
+      <div id="askField">
+        <label for="askName">Naam</label>
+        <input id="askName" type="text" maxlength="60" autocomplete="off">
+      </div>
+      <div class="row end">
+        <button value="cancel" class="text" formnovalidate>Annuleren</button>
+        <button id="askOther" value="other"></button>
+        <button id="askOk" value="ok" class="filled"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="help">
+    <h2>Hulp</h2>
+    <h3>Wat heb je nodig?</h3>
+    <ul>
+      <li>Een Android-telefoon of een computer met Bluetooth.</li>
+      <li>De browser <b>Chrome</b> of <b>Edge</b>. In Firefox en Safari werkt Bluetooth niet, dus ook niet in de gewone browsers op een iPhone of iPad.</li>
+      <li>Een elektronisch prijskaartje van 2,13 inch (128×250 pixels) met de gratis software <b>ATC_BLE_OEPL</b>. Een kaartje dat zo uit de winkel komt, werkt nog niet.</li>
+    </ul>
+    <h3>Mijn tag staat niet in de lijst</h3>
+    <ol>
+      <li>Staat Bluetooth aan? Zet op een Android-telefoon ook je locatie aan als de lijst leeg blijft.</li>
+      <li>Haal de batterijen 10 seconden uit de tag en plaats ze terug.</li>
+      <li>Houd de tag vlak bij je telefoon of computer.</li>
+      <li>Sluit andere apps en pagina's die met de tag verbonden zijn.</li>
+      <li>Begint de naam op je tag niet met ATC_, dan staat de juiste software er nog niet op.</li>
+    </ol>
+    <h3>Hoe komt de software op mijn tag?</h3>
+    <p>Dat doe je één keer, met een USB-adapter en een paar draadjes. De uitleg en het programma staan bij de maker: <a href="https://github.com/atc1441/ATC_TLSR_Paper" target="_blank" rel="noopener">ATC_TLSR_Paper op GitHub</a>. Dit is voor gevorderden, en de oude software verdwijnt van de tag.</p>
+    <h3>Moet ik mijn tag steeds opnieuw kiezen?</h3>
+    <p>Na het herladen van de pagina vraagt de browser bij het versturen nog één keer om je tag. Dat is een beveiliging van de browser.</p>
+    <h3>Waar blijven mijn ontwerpen en foto's?</h3>
+    <p>Alleen in deze browser, op dit apparaat. Er wordt niets naar internet gestuurd. Wis je de gegevens van je browser, dan zijn je ontwerpen ook weg.</p>
+    <form method="dialog" class="row end"><button class="filled">Sluiten</button></form>
+  </dialog>
+
+  <div id="toast" role="status" hidden></div>
+  <noscript>Zet JavaScript aan om ESL Schrijver te gebruiken.</noscript>
+</body>
+</html>
