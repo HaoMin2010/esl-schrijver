@@ -24,6 +24,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.example.eslschrijver.R
 import com.example.eslschrijver.ble.BluetoothGate
 import com.example.eslschrijver.ble.LedColor
+import com.example.eslschrijver.ble.KnownTag
+import com.example.eslschrijver.ble.TagManager
+import com.example.eslschrijver.ble.TagProgress
 import com.example.eslschrijver.ble.TagState
 import com.example.eslschrijver.databinding.ActivityMainBinding
 import com.example.eslschrijver.design.Part
@@ -41,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     private val model: MainViewModel by viewModels()
     private val gate = BluetoothGate(this)
     private lateinit var layers: LayerList
+    private lateinit var tagList: TagList
 
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let(model::setPhoto)
@@ -104,6 +108,7 @@ class MainActivity : AppCompatActivity() {
                 show()
             }
         }
+        this@MainActivity.tagList = TagList(this@MainActivity, views.tagList, model.tags.store)
         layers = LayerList(layerList, model::select, model::orderLayers)
         layerUpButton.setOnClickListener { model.shiftLayer(1) }
         layerDownButton.setOnClickListener { model.shiftLayer(-1) }
@@ -172,7 +177,7 @@ class MainActivity : AppCompatActivity() {
             gate.run { model.tags.startLed(color, steady) }
         }
         ledStop.setOnClickListener {
-            gate.run(model.tags::stopLed)
+            gate.run { model.tags.stopLed() }
         }
     }
 
@@ -192,14 +197,9 @@ class MainActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.screen.collect(::showDesign) }
                 launch {
-                    combine(model.tags.tag, model.tags.state, ::Pair).collect { (tag, state) ->
-                        views.tagText.text = tag?.name ?: getString(R.string.no_tag)
-                        views.status.show(state)
-                        val ready = tag != null && state !is TagState.Busy
-                        views.sendButton.isEnabled = ready
-                        views.ledStop.isEnabled = ready
-                        views.ledStart.isEnabled = ready && !ledColor().isOff
-                        views.scanButton.isEnabled = state !is TagState.Busy
+                    val tags = model.tags
+                    combine(tags.store.tags, tags.progress, tags.state, ::Triple).collect { (known, progress, state) ->
+                        showTags(known, progress, state)
                     }
                 }
                 launch {
@@ -209,6 +209,24 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun showTags(
+        known: List<KnownTag>, progress: Map<String, TagProgress>, state: TagState,
+    ) = with(views) {
+        val idle = state !is TagState.Busy
+        val chosen = known.count { it.selected }
+        this@MainActivity.tagList.show(known, progress, idle)
+        tagText.setText(if (known.isEmpty()) R.string.no_tag else R.string.tags_help)
+        status.show(state)
+        scanButton.isEnabled = idle
+        sendButton.isEnabled = idle && chosen > 0
+        sendButton.text = if (chosen > 1) getString(R.string.send_count, chosen) else getString(R.string.send)
+        // Een brandend lampje moet altijd uit kunnen, ook als de vinkjes zijn weggehaald.
+        ledStop.isEnabled = idle && (chosen > 0 || state is TagState.Lit)
+        ledWarning.text = getString(R.string.led_too_many, TagManager.MAX_PARALLEL)
+        ledWarning.isVisible = chosen > TagManager.MAX_PARALLEL
+        showLedColor()
     }
 
     private fun showDesign(screen: MainViewModel.Screen) = with(views) {
@@ -308,7 +326,7 @@ class MainActivity : AppCompatActivity() {
         ledSwatch.setBackgroundColor(
             ledColor().let { Color.rgb(if (it.red) 255 else 0, if (it.green) 255 else 0, if (it.blue) 255 else 0) }
         )
-        ledStart.isEnabled = ledStop.isEnabled && !ledColor().isOff
+        ledStart.isEnabled = sendButton.isEnabled && !ledWarning.isVisible && !ledColor().isOff
     }
 
     private fun Slider.onDrag(action: (Int) -> Unit) {

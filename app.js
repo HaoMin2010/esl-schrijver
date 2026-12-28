@@ -1,7 +1,7 @@
 // Het hoofdscherm, het scherm Ontwerpen en alles wat daar op knoppen reageert.
 import * as D from './design.js';
 import * as store from './store.js';
-import * as tag from './tag.js';
+import * as tag from './tag.js?v=1.1';
 import { createPreview } from './preview.js';
 import { encode, render, toCanvas } from './render.js';
 
@@ -376,30 +376,106 @@ on(document, 'keydown', (event) => {
 
 const ledColor = () => ({ red: ui.ledRed.checked, green: ui.ledGreen.checked, blue: ui.ledBlue.checked });
 
+const openMenus = new Set();
+
+function tagItem({ code, name, selected }, busy) {
+  const label = name || code;
+  const item = document.createElement('li');
+  const row = document.createElement('div');
+  row.className = 'row';
+  const choice = document.createElement('label');
+  choice.className = 'check grow';
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  box.id = `tag-${code}`;
+  box.checked = selected;
+  box.disabled = busy;
+  on(box, 'change', () => tag.selectTag(code, box.checked));
+  const text = document.createElement('span');
+  const title = document.createElement('b');
+  title.textContent = label;
+  const detail = document.createElement('small');
+  const progress = tag.progress.get(code);
+  detail.textContent = [name && code, progress?.text].filter(Boolean).join(' · ');
+  detail.classList.toggle('error', progress?.kind === 'failed');
+  text.append(title, detail);
+  choice.append(box, text);
+
+  const menu = document.createElement('div');
+  menu.className = 'menu';
+  menu.hidden = busy || !openMenus.has(code);
+  const more = document.createElement('button');
+  more.className = 'icon';
+  more.id = `menu-${code}`;
+  more.textContent = '⋮';
+  more.disabled = busy;
+  more.setAttribute('aria-label', `Opties voor ${label}`);
+  more.setAttribute('aria-expanded', !menu.hidden);
+  click(more, () => {
+    if (!openMenus.delete(code)) openMenus.add(code);
+    showTag();
+  });
+  const rename = document.createElement('button');
+  rename.textContent = 'Naam wijzigen';
+  click(rename, async () => {
+    const answer = await ask({ title: 'Naam wijzigen', name: label, ok: 'Opslaan' });
+    if (answer.choice !== 'ok') return;
+    openMenus.delete(code);
+    tag.renameTag(code, answer.name);
+  });
+  const remove = document.createElement('button');
+  remove.textContent = 'Uit de lijst halen';
+  click(remove, async () => {
+    const answer = await ask({
+      title: 'Tag uit de lijst halen?',
+      text: `"${label}" verdwijnt uit de lijst. Het beeld op de tag blijft staan. Je kunt hem later opnieuw koppelen.`,
+      ok: 'Uit de lijst halen',
+    });
+    if (answer.choice !== 'ok') return;
+    openMenus.delete(code);
+    tag.removeTag(code);
+  });
+  menu.append(rename, remove);
+  row.append(choice, more);
+  item.append(row, menu);
+  return item;
+}
+
 function showTag() {
   const { kind, text, percent } = tag.state;
-  const name = tag.tagName();
-  const ready = Boolean(name) && kind !== 'busy';
+  const busy = kind === 'busy' || kind === 'pick';
+  const chosen = tag.selected().length;
+  const ready = chosen > 0 && !busy;
+  const tooMany = chosen > tag.MAX_PARALLEL;
   const color = ledColor();
-  ui.tagText.textContent = name ?? 'Nog geen tag gekoppeld';
-  ui.scan.disabled = kind === 'busy';
+  const focused = ui.tagList.contains(document.activeElement) && document.activeElement.id;
+  ui.tagList.replaceChildren(...tag.tags.map((t) => tagItem(t, busy)));
+  if (focused) document.getElementById(focused)?.focus();
+  ui.tagText.textContent = tag.tags.length ? 'Alle aangevinkte tags krijgen hetzelfde ontwerp.' : 'Nog geen tag gekoppeld';
+  ui.scan.textContent = tag.tags.length ? 'Tag toevoegen' : 'Tag zoeken';
+  ui.scan.disabled = busy;
   ui.send.disabled = !ready;
-  ui.ledStop.disabled = !ready;
-  ui.ledStart.disabled = !ready || !Object.values(color).includes(true);
+  ui.send.textContent = chosen > 1 ? `Versturen naar ${chosen} tags` : 'Versturen';
+  // Een brandend lampje moet altijd uit kunnen, ook als de vinkjes zijn weggehaald.
+  ui.ledStop.disabled = !ready && kind !== 'lit';
+  ui.ledStart.disabled = !ready || tooMany || !Object.values(color).includes(true);
+  ui.ledWarning.hidden = !tooMany;
+  ui.ledWarning.textContent = `Het lampje werkt bij maximaal ${tag.MAX_PARALLEL} tags tegelijk. Vink er minder aan.`;
   ui.ledSwatch.style.background = `rgb(${color.red * 255} ${color.green * 255} ${color.blue * 255})`;
 
   ui.status.hidden = kind === 'idle';
   ui.status.classList.toggle('failed', kind === 'failed');
   if (ui.statusText.textContent !== text) ui.statusText.textContent = text;
   ui.retry.hidden = kind !== 'failed';
+  ui.pick.hidden = kind !== 'pick';
   ui.progress.hidden = kind !== 'busy';
   if (percent === null || percent === undefined) ui.progress.removeAttribute('value');
   else ui.progress.value = percent;
 }
 
 click(ui.scan, tag.pair);
-click(ui.send, () => tag.sendImage(encode(design, photo)));
-click(ui.retry, tag.retry);
+click(ui.pick, tag.pickNext);
+click(ui.send, () => tag.sendImage(encode(design, photo)));click(ui.retry, tag.retry);
 choices.ledMode.choose(0);
 choices.ledMode.onChoice((i) => choices.ledMode.choose(i));
 for (const input of [ui.ledRed, ui.ledGreen, ui.ledBlue]) on(input, 'change', showTag);
@@ -559,8 +635,8 @@ async function designItem({ id, design: stored, photo: blob }) {
   };
   menu.append(
     action('Direct versturen', () => {
-      if (tag.tagName()) tag.sendImage(encode(stored, picture));
-      else toast('Koppel eerst een tag op het hoofdscherm.');
+      if (tag.selected().length) tag.sendImage(encode(stored, picture));
+      else toast('Koppel een tag op het hoofdscherm en vink hem aan.');
     }),
     action('Naam wijzigen', async () => {
       const answer = await ask({ title: 'Naam wijzigen', name: stored.name, ok: 'Opslaan' });

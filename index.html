@@ -7,8 +7,8 @@
   <meta name="description" content="Zet je eigen tekst, vormen en foto's op een elektronisch prijskaartje. Gratis, zonder account en zonder installatie.">
   <meta name="theme-color" content="#121212">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="app.js"></script>
+  <link rel="stylesheet" href="style.css?v=1.1">
+  <script type="module" src="app.js?v=1.1"></script>
 </head>
 <body>
   <header>
@@ -41,9 +41,9 @@
       <section id="intro" class="card" hidden>
         <h2>Zo werkt het</h2>
         <ol>
-          <li>Tik op <b>Tag zoeken</b> en kies je tag. Zijn naam begint met <b>ATC_</b>.</li>
+          <li>Tik op <b>Tag zoeken</b> en kies je tag. Zijn naam begint met <b>ATC_</b>. Heb je er meer, voeg ze dan één voor één toe.</li>
           <li>Voeg tekst, vormen of een foto toe.</li>
-          <li>Tik op <b>Versturen</b>. Na ongeveer 17 seconden staat het op je tag.</li>
+          <li>Vink aan welke tags meedoen en tik op <b>Versturen</b>. Na ongeveer 17 seconden staat het op je tag.</li>
         </ol>
         <p>Er is ook een <a href="#app">app voor Android</a>.</p>
         <div class="row">
@@ -52,12 +52,15 @@
         </div>
       </section>
 
-      <section class="card row">
-        <div class="grow">
-          <h2>Tag</h2>
-          <p id="tagText"></p>
+      <section class="card">
+        <div class="row">
+          <div class="grow">
+            <h2>Tags</h2>
+            <p id="tagText"></p>
+          </div>
+          <button id="scan">Tag zoeken</button>
         </div>
-        <button id="scan">Tag zoeken</button>
+        <ul id="tagList"></ul>
       </section>
 
       <section class="card">
@@ -137,6 +140,7 @@
         <label class="switch"><span>Groen</span><input id="ledGreen" type="checkbox" role="switch"></label>
         <label class="switch"><span>Blauw</span><input id="ledBlue" type="checkbox" role="switch"></label>
         <p>Het lampje gaat door tot je op Stoppen drukt. Houd deze pagina open en blijf in de buurt. Dat kost veel batterij, vooral bij Branden.</p>
+        <p id="ledWarning" class="error" hidden></p>
         <div class="row even">
           <button id="ledStart" class="filled">Aanzetten</button>
           <button id="ledStop">Stoppen</button>
@@ -162,6 +166,7 @@
       <div class="row">
         <p id="statusText" class="grow" role="status"></p>
         <button id="retry" class="text">Opnieuw</button>
+        <button id="pick" class="filled">Kiezen</button>
       </div>
       <progress id="progress" max="100"></progress>
     </div>
@@ -205,8 +210,10 @@
     </ol>
     <h3>Hoe komt de software op mijn tag?</h3>
     <p>Dat doe je één keer, met een USB-adapter en een paar draadjes. De uitleg en het programma staan bij de maker: <a href="https://github.com/atc1441/ATC_TLSR_Paper" target="_blank" rel="noopener">ATC_TLSR_Paper op GitHub</a>. Dit is voor gevorderden, en de oude software verdwijnt van de tag.</p>
-    <h3>Moet ik mijn tag steeds opnieuw kiezen?</h3>
-    <p>Na het herladen van de pagina vraagt de browser bij het versturen nog één keer om je tag. Dat is een beveiliging van de browser.</p>
+    <h3>Kan ik hetzelfde op meerdere tags zetten?</h3>
+    <p>Ja. Voeg je tags één voor één toe en vink aan welke het ontwerp krijgen. Er worden er steeds drie tegelijk bijgewerkt, de rest volgt vanzelf. Lukt het bij een tag niet, dan probeert <b>Opnieuw</b> alleen die tag nog een keer.</p>
+    <h3>Moet ik mijn tags steeds opnieuw kiezen?</h3>
+    <p>Na het herladen van de pagina vraagt de browser bij het versturen nog één keer om elke tag. Dat is een beveiliging van de browser. In de app voor Android hoeft dat niet.</p>
     <h3>Waar blijven mijn ontwerpen en foto's?</h3>
     <p>Alleen in deze browser, op dit apparaat. Er wordt niets naar internet gestuurd. Wis je de gegevens van je browser, dan zijn je ontwerpen ook weg.</p>
     <form method="dialog" class="row end"><button class="filled">Sluiten</button></form>

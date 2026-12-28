@@ -1,5 +1,9 @@
-// Praat via Web Bluetooth met de tag. Er loopt steeds één opdracht tegelijk.
+// Praat via Web Bluetooth met de tags. Er loopt steeds één opdracht tegelijk, voor een of meer tags.
 import * as P from './protocol.js';
+import { addTag, changeTag, labelOf, parseTags, summarize } from './taglist.js';
+
+/** Zoveel tags krijgen tegelijk een verbinding; de rest wacht op zijn beurt. */
+export const MAX_PARALLEL = 3;
 
 const CHANNEL = 0x1337;
 const CONNECT_TRIES = 3;
@@ -26,17 +30,34 @@ function withTimeout(promise, ms, error) {
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
+// ---------- Gekoppelde tags ----------
+
+const devices = new Map(); // per ATC_-naam, alleen bekend zolang de pagina open is
+export let tags = parseTags(localStorage.getItem('tags'), localStorage.getItem('tag'));
+export const selected = () => tags.filter((t) => t.selected);
+
+function saveTags(next) {
+  tags = next;
+  localStorage.setItem('tags', JSON.stringify(tags));
+  listener();
+}
+export const selectTag = (code, on) => saveTags(changeTag(tags, code, { selected: on }));
+export const renameTag = (code, name) => saveTags(changeTag(tags, code, { name: name === code ? '' : name }));
+export const removeTag = (code) => saveTags(tags.filter((t) => t.code !== code));
+
 // ---------- Toestand ----------
 
-let device = null; // alleen bekend zolang de pagina open is
 let running = null;
-let lastAction = null;
+let last = null; // de laatste opdracht, voor Opnieuw
+let targets = [];
+let allDone = () => '';
 let stopLight = null;
+let picked = null;
 let listener = () => {};
+const maybeLit = new Set(); // lampjes die hier zijn aangezet en nog niet zeker uit zijn
 
 export const isSupported = () => Boolean(navigator.bluetooth?.requestDevice);
-export const tagName = () => localStorage.getItem('tag');
-
+export let progress = new Map(); // per ATC_-naam: { kind, text, percent }
 export let state = { kind: 'idle', text: '' };
 
 export function onState(callback) {
@@ -49,91 +70,156 @@ function setState(kind, text = '', percent = null) {
   listener();
 }
 
-async function start(action) {
+function report(tag, kind, text, percent = null) {
+  progress.set(tag.code, { kind, text, percent });
+  state = summarize(targets, progress, allDone);
+  listener();
+}
+
+function errorText(e) {
+  if (e instanceof TagError) return e.message;
+  console.error(e);
+  return 'Er ging iets mis. Probeer het opnieuw.';
+}
+
+/** Een taak heeft find() voor de tags, work(tag, device) en allDone(aantal). */
+async function start(task) {
   if (running && state.kind !== 'lit') return;
-  lastAction = action;
+  last = task;
   const previous = running;
   if (previous) {
-    // Een brandend lampje gaat eerst netjes uit.
+    // Brandende lampjes gaan eerst netjes uit.
     stopLight?.();
     setState('busy', 'Lampje instellen…');
   }
   const job = (async () => {
     await previous;
-    let result;
     try {
-      result = ['done', await action()];
+      await runTask(task);
     } catch (e) {
-      if (!(e instanceof TagError)) console.error(e);
-      result = ['failed', e instanceof TagError ? e.message : 'Er ging iets mis. Probeer het opnieuw.'];
+      targets = [];
+      setState('failed', errorText(e));
     }
-    if (running === job) {
-      running = null;
-      setState(...result);
-    }
+    if (running === job) running = null;
   })();
   running = job;
 }
 
-export const retry = () => lastAction && start(lastAction);
+async function runTask(task) {
+  progress = new Map();
+  targets = [];
+  const found = await task.find();
+  if (!found.length) {
+    if (!task.nothing) throw new TagError('Koppel een tag op het hoofdscherm en vink hem aan.');
+    setState('done', task.nothing);
+    return;
+  }
+  allDone = task.allDone;
+  for (const tag of found) progress.set(tag.code, { kind: 'busy', text: 'Wacht op zijn beurt…' });
+  targets = found;
+  await chooseMissing();
+
+  const queue = targets.filter((t) => progress.get(t.code).kind !== 'failed');
+  const worker = async () => {
+    for (let tag = queue.shift(); tag; tag = queue.shift()) {
+      try {
+        report(tag, 'done', await task.work(tag, devices.get(tag.code)));
+      } catch (e) {
+        report(tag, 'failed', errorText(e));
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: MAX_PARALLEL }, worker));
+}
+
+/** Herhaalt de laatste opdracht, alleen voor de tags waarbij het misging. */
+export function retry() {
+  const failed = targets.filter((t) => progress.get(t.code)?.kind === 'failed');
+  if (last) start(failed.length ? { ...last, find: () => failed } : last);
+}
 
 // ---------- Opdrachten ----------
 
 /** Koppelt een tag: controleert het schermformaat en onthoudt hem daarna. */
-export const pair = () => start(async () => {
-  const found = await choose({ namePrefix: 'ATC_' });
-  await withSession(found, async (session) => {
-    const size = P.parseDisplaySize(await ask(session, P.CMD_READ_CONFIG, P.MSG.CONFIG));
-    if (!size) throw new TagError(NO_ANSWER);
-    if (size.width !== P.WIDTH || size.height !== P.HEIGHT) {
-      throw new TagError(`Deze tag heeft ${size.width}×${size.height} pixels. ESL Schrijver werkt alleen met tags van 128×250.`);
-    }
-  });
-  device = found;
-  localStorage.setItem('tag', found.name);
-  return `${found.name} is gekoppeld`;
+export const pair = () => start({
+  async find() {
+    const device = await choose({ namePrefix: 'ATC_' });
+    devices.set(device.name, device);
+    return [tags.find((t) => t.code === device.name) ?? { code: device.name, name: '' }];
+  },
+  allDone: (n) => `${n} tags zijn gekoppeld`,
+  async work(tag, device) {
+    await withSession(tag, device, async (session) => {
+      const size = P.parseDisplaySize(await ask(session, P.CMD_READ_CONFIG, P.MSG.CONFIG));
+      if (!size) throw new TagError(NO_ANSWER);
+      if (size.width !== P.WIDTH || size.height !== P.HEIGHT) {
+        throw new TagError(`Deze tag heeft ${size.width}×${size.height} pixels. ESL Schrijver werkt alleen met tags van 128×250.`);
+      }
+    });
+    saveTags(addTag(tags, tag.code));
+    return `${labelOf(tag)} is gekoppeld`;
+  },
 });
 
-export const sendImage = (image) => start(async () => withSession(await findTag(), (session) => upload(session, image)));
-
-/** Bedient het lampje en houdt de verbinding open totdat iets anders wordt gestart. */
-export const startLed = (color, steady) => start(async () => {
-  const stop = { requested: false };
-  stop.promise = new Promise((resolve) => {
-    stopLight = () => { stop.requested = true; resolve(); };
-  });
-  let drops = 0;
-  while (!stop.requested) {
-    let litSince = 0;
-    try {
-      await withSession(await findTag(), (session) =>
-        keepLit(session, color, steady, stop, () => { litSince = Date.now(); }));
-    } catch (e) {
-      if (!(e instanceof TagError)) throw e;
-      // Viel de verbinding weg terwijl het lampje aan was, ga dan vanzelf verder.
-      if (!litSince) throw drops ? new TagError(LED_LOST) : e;
-      if (Date.now() - litSince > 30_000) drops = 0;
-      if (++drops > MAX_DROPS) throw new TagError(LED_LOST);
-    }
-  }
-  return 'Lampje uit';
+/** Stuurt hetzelfde beeld naar alle aangevinkte tags. */
+export const sendImage = (image) => start({
+  find: selected,
+  allDone: (n) => `Verstuurd naar ${n} tags. De schermen verversen nu, dat duurt ongeveer 17 seconden.`,
+  work: (tag, device) => withSession(tag, device, (session) => upload(tag, session, image)),
 });
 
-export function stopLed() {
-  const lit = state.kind === 'lit';
-  return start(async () => {
-    // Brandt het lampje via deze verbinding, dan is het bij het stoppen al uitgezet.
-    if (!lit) {
-      await withSession(await findTag(), async (session) => {
-        setState('busy', 'Lampje instellen…');
-        await light(session, await readLedPins(session), LEDS_OFF);
+/** Bedient de lampjes en houdt de verbindingen open totdat iets anders wordt gestart. */
+export function startLed(color, steady) {
+  let stop;
+  return start({
+    find() {
+      stop = { requested: false };
+      stop.promise = new Promise((resolve) => {
+        stopLight = () => { stop.requested = true; resolve(); };
       });
-    }
-    return 'Lampje uit';
+      return selected().slice(0, MAX_PARALLEL);
+    },
+    allDone: () => 'Lampjes uit',
+    async work(tag, device) {
+      let drops = 0;
+      while (!stop.requested) {
+        let litSince = 0;
+        try {
+          await withSession(tag, device, (session) =>
+            keepLit(tag, session, color, steady, stop, () => { litSince = Date.now(); }), stop);
+        } catch (e) {
+          if (stop.requested) break;
+          if (!(e instanceof TagError)) throw e;
+          // Viel de verbinding weg terwijl het lampje aan was, ga dan vanzelf verder.
+          if (!litSince) throw drops ? new TagError(LED_LOST) : e;
+          if (Date.now() - litSince > 30_000) drops = 0;
+          if (++drops > MAX_DROPS) throw new TagError(LED_LOST);
+        }
+      }
+      return 'Lampje uit';
+    },
   });
 }
 
-// ---------- Tag kiezen en verbinden ----------
+export function stopLed() {
+  const lit = state.kind === 'lit';
+  return start({
+    // Lampjes die via deze verbindingen brandden, zijn bij het stoppen al uitgezet.
+    find: () => tags.filter((t) => maybeLit.has(t.code) || (!lit && t.selected)),
+    nothing: lit && 'Lampje uit',
+    allDone: () => 'Lampjes uit',
+    async work(tag, device) {
+      await withSession(tag, device, async (session) => {
+        report(tag, 'busy', 'Lampje instellen…');
+        await light(session, await readLedPins(session), LEDS_OFF);
+      });
+      maybeLit.delete(tag.code);
+      return 'Lampje uit';
+    },
+  });
+}
+
+// ---------- Tags kiezen en verbinden ----------
 
 /** Opent het keuzevenster van de browser. Dat mag alleen vlak na een tik of klik. */
 async function choose(filter) {
@@ -155,19 +241,47 @@ async function choose(filter) {
   }
 }
 
-/** Na het herladen van de pagina moet de browser de tag nog een keer laten kiezen. */
-async function findTag() {
-  if (!tagName()) throw new TagError('Koppel eerst een tag.');
-  device ??= await choose({ name: tagName() });
-  return device;
+/**
+ * Na het herladen van de pagina moet de browser elke tag nog een keer laten kiezen.
+ * Voor elk keuzevenster is een nieuwe tik nodig, vandaar de knop Kiezen bij de tweede en volgende.
+ */
+async function chooseMissing() {
+  const missing = targets.filter((t) => !devices.has(t.code));
+  for (const [i, tag] of missing.entries()) {
+    if (i) {
+      await new Promise((resolve) => {
+        picked = resolve;
+        setState('pick', `Kies nu ook ${labelOf(tag)} (${i + 1} van ${missing.length}).`);
+      });
+    }
+    try {
+      devices.set(tag.code, await choose({ name: tag.code }));
+    } catch (e) {
+      progress.set(tag.code, { kind: 'failed', text: errorText(e) });
+    }
+  }
+  if (missing.length) state = summarize(targets, progress, allDone);
+  listener();
+}
+export const pickNext = () => picked?.();
+
+let turn = Promise.resolve();
+/** Verbinden gaat één voor één; daarna lopen de verbindingen naast elkaar. */
+function inTurn(work) {
+  const result = turn.then(work);
+  turn = result.catch(() => {});
+  return result;
 }
 
-async function withSession(target, work) {
+async function withSession(tag, target, work, stop = null) {
   for (let attempt = 1; ; attempt++) {
-    setState('busy', 'Verbinden…');
+    report(tag, 'busy', 'Verbinden…');
     let session = null;
     try {
-      session = await openSession(target);
+      session = await inTurn(() => {
+        if (stop?.requested) throw new TagError(LOST);
+        return openSession(target);
+      });
       return await work(session);
     } catch (e) {
       if (!(e instanceof UnreachableError) || attempt === CONNECT_TRIES) throw e;
@@ -180,7 +294,6 @@ async function withSession(target, work) {
     await sleep(1500);
   }
 }
-
 async function openSession(target) {
   const queue = [];
   let lost = false;
@@ -251,9 +364,9 @@ async function ask(session, question, answerType) {
 
 // ---------- Beeld versturen ----------
 
-async function upload(session, image) {
-  const progress = (percent) => setState('busy', `Versturen… ${percent}%`, percent);
-  progress(0);
+async function upload(tag, session, image) {
+  const sending = (percent) => report(tag, 'busy', `Versturen… ${percent}%`, percent);
+  sending(0);
   await session.write(P.announceImage(image));
   let block = -1;
   let part = 0;
@@ -274,7 +387,7 @@ async function upload(session, image) {
         break;
       case P.MSG.PART_OK:
         part++;
-        progress(Math.min(100, Math.floor(((block * P.BLOCK_SIZE + part * P.PART_SIZE) * 100) / image.length)));
+        sending(Math.min(100, Math.floor(((block * P.BLOCK_SIZE + part * P.PART_SIZE) * 100) / image.length)));
         if (part < packets.length) await session.write(packets[part]);
         break;
       case P.MSG.PART_ERROR:
@@ -311,15 +424,16 @@ async function readLedPins(session) {
   return pins;
 }
 
-async function keepLit(session, color, steady, stop, onLit) {
-  setState('busy', 'Lampje instellen…');
+async function keepLit(tag, session, color, steady, stop, onLit) {
+  report(tag, 'busy', 'Lampje instellen…');
   const pins = await readLedPins(session);
   for (const pin of [pins.red, pins.green, pins.blue]) await command(session, [P.configurePin(pin)]);
   const pause = (ms) => Promise.race([sleep(ms), stop.promise]);
+  maybeLit.add(tag.code);
   try {
     await light(session, pins, color);
     onLit();
-    setState('lit', steady ? 'Lampje brandt' : 'Lampje knippert');
+    report(tag, 'lit', steady ? 'Lampje brandt' : 'Lampje knippert');
     while (!stop.requested) {
       if (steady) {
         // Herhalen, want de tag kan het lampje ook zelf even gebruiken.
@@ -333,7 +447,7 @@ async function keepLit(session, color, steady, stop, onLit) {
     }
   } finally {
     // Is de verbinding al weg, dan kan uitzetten niet meer.
-    await light(session, pins, LEDS_OFF).catch(() => {});
+    await light(session, pins, LEDS_OFF).then(() => maybeLit.delete(tag.code), () => {});
   }
 }
 

@@ -11,6 +11,8 @@ Zet je eigen tekst, vormen en foto's op een elektronisch prijskaartje (ESL). Het
 3. Voeg tekst, vormen of een foto toe en sleep alles op zijn plek.
 4. Tik op **Versturen**. Na ongeveer 17 seconden staat het op je tag.
 
+Heb je meer tags? Voeg ze allemaal toe en vink aan welke hetzelfde ontwerp krijgen. Er worden er steeds drie tegelijk bijgewerkt.
+
 ## Liever een app?
 
 Voor Android 10 en nieuwer is er ook een app, met dezelfde functies.
@@ -40,6 +42,7 @@ De website is gewone HTML, CSS en JavaScript, zonder bouwstap of libraries.
 |---|---|
 | `protocol.js` | Bluetooth-pakketten van ATC_BLE_OEPL |
 | `tag.js` | Verbinden, versturen en het lampje |
+| `taglist.js` | De lijst met tags en de voortgang |
 | `design.js` | Rekenwerk voor onderdelen, kleuren en draaien |
 | `render.js` | Tekenen in zwart, wit en rood |
 | `preview.js` | Voorbeeld en slepen |

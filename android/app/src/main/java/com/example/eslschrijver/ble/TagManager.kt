@@ -8,9 +8,7 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.SystemClock
-import androidx.core.content.edit
 import com.example.eslschrijver.R
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -18,17 +16,21 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-
-data class KnownTag(val address: String, val name: String)
 
 data class FoundTag(val device: BluetoothDevice, val name: String, val rssi: Int)
 
@@ -49,21 +51,26 @@ data class LedColor(val red: Boolean, val green: Boolean, val blue: Boolean) {
     }
 }
 
-/** Zoekt tags en voert één opdracht tegelijk uit: verbinden, versturen, verbreken. */
+/** Zoekt tags en voert één opdracht tegelijk uit, voor maximaal [MAX_PARALLEL] tags naast elkaar. */
 @SuppressLint("MissingPermission")
-class TagManager(private val context: Context) {
+class TagManager(private val context: Context, val store: TagStore) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val prefs = context.getSharedPreferences("tag", Context.MODE_PRIVATE)
     private var job: Job? = null
-    private var lastAction: (() -> Unit)? = null
+    private var lastAction: ((List<KnownTag>?) -> Unit)? = null
+
+    /** Zoeken en verbinden gaat één voor één; daarna lopen de verbindingen naast elkaar. */
+    private val connecting = Mutex()
+
+    /** Tags waarvan het lampje door deze app is aangezet en nog niet zeker uit is. */
+    private val maybeLit = mutableSetOf<KnownTag>()
 
     private val _state = MutableStateFlow<TagState>(TagState.Idle)
     val state: StateFlow<TagState> = _state
 
-    private val _tag = MutableStateFlow(loadTag())
-    val tag: StateFlow<KnownTag?> = _tag
-
+    /** Voortgang per tag, op adres. */
+    private val _progress = MutableStateFlow<Map<String, TagProgress>>(emptyMap())
+    val progress: StateFlow<Map<String, TagProgress>> = _progress
     fun scan(): Flow<FoundTag> = callbackFlow {
         val scanner = context.getSystemService(BluetoothManager::class.java)?.adapter?.bluetoothLeScanner
         if (scanner == null) {
@@ -87,31 +94,52 @@ class TagManager(private val context: Context) {
         awaitClose { runCatching { scanner.stopScan(callback) } }
     }
 
-    /** Koppelt een gekozen tag: controleert het schermformaat en onthoudt hem daarna. */
-    fun pair(found: FoundTag): Unit = start({ pair(found) }) {
-        withSession(found.device) { session ->
-            val answer = ask(session, EslProtocol.CMD_READ_CONFIG, EslProtocol.MSG_CONFIG)
-            val size = EslProtocol.parseDisplaySize(answer) ?: fail(R.string.error_no_answer)
-            if (size != EslProtocol.DisplaySize(EslProtocol.WIDTH, EslProtocol.HEIGHT)) {
-                throw TagException(context.getString(R.string.error_wrong_size, size.width, size.height))
+    /** Koppelt gekozen tags: controleert het schermformaat en onthoudt ze daarna. */
+    fun pair(found: List<FoundTag>) {
+        val devices = found.associate { it.device.address to it.device }
+        fun run(tags: List<KnownTag>, known: Map<String, BluetoothDevice>): Unit = start(
+            again = { failed -> run(failed ?: tags, emptyMap()) },
+            targets = { tags },
+            devices = known,
+            allDone = R.string.status_all_paired,
+        ) { tag, device ->
+            withSession(tag, device) { session ->
+                val answer = ask(session, EslProtocol.CMD_READ_CONFIG, EslProtocol.MSG_CONFIG)
+                val size = EslProtocol.parseDisplaySize(answer) ?: fail(R.string.error_no_answer)
+                if (size != EslProtocol.DisplaySize(EslProtocol.WIDTH, EslProtocol.HEIGHT)) {
+                    throw TagException(context.getString(R.string.error_wrong_size, size.width, size.height))
+                }
             }
+            store.add(tag.address, tag.code)
+            context.getString(R.string.status_paired, tag.label)
         }
-        saveTag(KnownTag(found.device.address, found.name))
-        context.getString(R.string.status_paired, found.name)
+        run(found.map { f ->
+            store.tags.value.find { it.address == f.device.address } ?: KnownTag(f.device.address, f.name)
+        }, devices)
     }
 
-    fun sendImage(image: ByteArray): Unit = start({ sendImage(image) }) {
-        withSession(findTag()) { session -> upload(session, image) }
+    /** Stuurt hetzelfde beeld naar alle aangevinkte tags. */
+    fun sendImage(image: ByteArray, only: List<KnownTag>? = null): Unit = start(
+        again = { sendImage(image, it) },
+        targets = { only ?: store.selected },
+        allDone = R.string.status_all_sent,
+    ) { tag, device ->
+        withSession(tag, device) { session -> upload(tag, session, image) }
     }
 
-    /** Bedient het lampje en houdt de verbinding open totdat iets anders wordt gestart. */
-    fun startLed(color: LedColor, steady: Boolean): Unit = start({ startLed(color, steady) }) {
+    /** Bedient de lampjes en houdt de verbindingen open totdat iets anders wordt gestart. */
+    fun startLed(color: LedColor, steady: Boolean, only: List<KnownTag>? = null): Unit = start(
+        again = { startLed(color, steady, it) },
+        targets = { only ?: store.selected.take(MAX_PARALLEL) },
+        allDone = R.string.status_led_off,
+    ) { tag, device ->
+        var known: BluetoothDevice? = device
         var drops = 0
         while (true) {
             var litSince = 0L
             try {
-                withSession(findTag()) { session ->
-                    keepLit(session, color, steady) { litSince = SystemClock.elapsedRealtime() }
+                withSession(tag, known) { session ->
+                    keepLit(tag, session, color, steady) { litSince = SystemClock.elapsedRealtime() }
                 }
             } catch (e: TagException) {
                 // Viel de verbinding weg terwijl het lampje aan was, ga dan vanzelf verder.
@@ -122,23 +150,26 @@ class TagManager(private val context: Context) {
                 if (SystemClock.elapsedRealtime() - litSince > 30_000) drops = 0
                 if (++drops > MAX_DROPS) fail(R.string.error_led_lost)
             }
+            known = null
         }
         @Suppress("UNREACHABLE_CODE")
         ""
     }
 
-    private suspend fun keepLit(session: TagSession, color: LedColor, steady: Boolean, onLit: () -> Unit) {
-        _state.value = TagState.Busy(context.getString(R.string.status_led))
+    private suspend fun keepLit(
+        tag: KnownTag, session: TagSession, color: LedColor, steady: Boolean, onLit: () -> Unit,
+    ) {
+        busy(tag, R.string.status_led)
         val pins = readLedPins(session)
         for (pin in listOf(pins.red, pins.green, pins.blue)) {
             command(session, listOf(EslProtocol.configurePin(pin)))
         }
+        maybeLit += tag
         try {
             light(session, pins, color)
             onLit()
-            _state.value = TagState.Lit(
-                context.getString(if (steady) R.string.status_led_steady else R.string.status_led_blink)
-            )
+            val text = if (steady) R.string.status_led_steady else R.string.status_led_blink
+            report(tag, TagProgress(TagProgress.Kind.LIT, context.getString(text)))
             while (true) {
                 if (steady) {
                     // Herhalen, want de tag kan het lampje ook zelf even gebruiken.
@@ -154,27 +185,31 @@ class TagManager(private val context: Context) {
             withContext(NonCancellable) {
                 try {
                     light(session, pins, LedColor.OFF)
+                    maybeLit -= tag
                 } catch (_: TagException) {
                     // De verbinding is al weg; uitzetten kan dan niet meer.
                 }
             }
         }
     }
-    fun stopLed() {
+
+    fun stopLed(only: List<KnownTag>? = null) {
         val lit = _state.value is TagState.Lit
-        start(::stopLed) {
-            // Brandt het lampje via deze verbinding, dan is het bij het stoppen al uitgezet.
-            if (!lit) {
-                withSession(findTag()) { session ->
-                    _state.value = TagState.Busy(context.getString(R.string.status_led))
-                    val pins = readLedPins(session)
-                    light(session, pins, LedColor.OFF)
-                }
+        start(
+            again = ::stopLed,
+            // Lampjes die via deze verbindingen brandden, zijn bij het stoppen al uitgezet.
+            targets = { only ?: if (lit) maybeLit.toList() else (store.selected + maybeLit).distinctBy { it.address } },
+            allDone = R.string.status_led_off,
+            noTargets = if (lit) TagState.Done(context.getString(R.string.status_led_off)) else null,
+        ) { tag, device ->
+            withSession(tag, device) { session ->
+                busy(tag, R.string.status_led)
+                light(session, readLedPins(session), LedColor.OFF)
             }
+            maybeLit.removeAll { it.address == tag.address }
             context.getString(R.string.status_led_off)
         }
     }
-
     private suspend fun readLedPins(session: TagSession): EslProtocol.LedPins {
         val config = ask(session, EslProtocol.CMD_READ_CONFIG, EslProtocol.MSG_CONFIG)
         val pins = ask(session, EslProtocol.CMD_READ_PINS, EslProtocol.MSG_DEBUG)
@@ -205,62 +240,175 @@ class TagManager(private val context: Context) {
         }
         fail(R.string.error_no_answer)
     }
+
+    /** Herhaalt de laatste opdracht, alleen voor de tags waarbij het misging. */
     fun retry() {
-        lastAction?.invoke()
+        val failed = _progress.value.filterValues { it.kind == TagProgress.Kind.FAILED }.keys
+        lastAction?.invoke(lastTargets.filter { it.address in failed }.ifEmpty { null })
     }
 
-    private fun start(again: () -> Unit, action: suspend () -> String) {
+    private var lastTargets = emptyList<KnownTag>()
+
+    private fun start(
+        again: (List<KnownTag>?) -> Unit,
+        targets: () -> List<KnownTag>,
+        allDone: Int,
+        devices: Map<String, BluetoothDevice> = emptyMap(),
+        noTargets: TagState? = null,
+        work: suspend (KnownTag, BluetoothDevice) -> String,
+    ) {
         val previous = job?.takeIf { it.isActive }
         if (previous != null && _state.value !is TagState.Lit) return
         lastAction = again
         if (previous != null) _state.value = TagState.Busy(context.getString(R.string.status_led))
         job = scope.launch {
-            // Een brandend lampje gaat eerst netjes uit.
+            // Brandende lampjes gaan eerst netjes uit.
             previous?.cancelAndJoin()
-            _state.value = try {
-                TagState.Done(action())
-            } catch (e: CancellationException) {
-                throw e
+            val tags = targets()
+            lastTargets = tags
+            doneText = context.getString(allDone, tags.size)
+            _progress.value = emptyMap()
+            if (tags.isEmpty()) {
+                _state.value = noTargets ?: TagState.Failed(context.getString(R.string.error_no_tag))
+                return@launch
+            }
+            _progress.value = tags.associate {
+                it.address to TagProgress(TagProgress.Kind.BUSY, context.getString(R.string.status_waiting))
+            }
+            val found = try {
+                devices + discover(tags.filter { it.address !in devices })
             } catch (e: TagException) {
-                TagState.Failed(e.message.orEmpty())
+                tags.forEach { failed(it, e.message.orEmpty()) }
+                return@launch
             } catch (_: SecurityException) {
-                TagState.Failed(context.getString(R.string.error_permission))
+                tags.forEach { failed(it, context.getString(R.string.error_permission)) }
+                return@launch
+            }
+            val limit = Semaphore(MAX_PARALLEL)
+            for (tag in tags) {
+                val device = found[tag.address]
+                if (device == null) {
+                    failed(tag, context.getString(R.string.error_not_found, tag.label))
+                } else {
+                    launch { limit.withPermit { runOne(tag, device, work) } }
+                }
             }
         }
     }
 
-    private suspend fun findTag(): BluetoothDevice {
-        val known = _tag.value ?: fail(R.string.error_no_tag)
-        return waitForTag(known.address, known.name)
+    private suspend fun runOne(
+        tag: KnownTag, device: BluetoothDevice, work: suspend (KnownTag, BluetoothDevice) -> String,
+    ) = try {
+        report(tag, TagProgress(TagProgress.Kind.DONE, work(tag, device)))
+    } catch (e: TagException) {
+        failed(tag, e.message.orEmpty())
+    } catch (_: SecurityException) {
+        failed(tag, context.getString(R.string.error_permission))
     }
 
-    private suspend fun waitForTag(address: String, name: String): BluetoothDevice {
-        _state.value = TagState.Busy(context.getString(R.string.status_searching, name))
-        val found = withTimeoutOrNull(30_000) { scan().first { it.device.address == address } }
-        return (found ?: throw TagException(context.getString(R.string.error_not_found, name))).device
+    // ---------- Voortgang ----------
+
+    private var doneText = ""
+
+    private fun busy(tag: KnownTag, text: Int, vararg args: Any) =
+        report(tag, TagProgress(TagProgress.Kind.BUSY, context.getString(text, *args)))
+
+    private fun failed(tag: KnownTag, text: String) = report(tag, TagProgress(TagProgress.Kind.FAILED, text))
+
+    private fun report(tag: KnownTag, progress: TagProgress) {
+        _progress.value += tag.address to progress
+        _state.value = overall(_progress.value)
     }
 
-    private suspend fun <T> withSession(device: BluetoothDevice, block: suspend (TagSession) -> T): T {
-        var target = device
-        repeat(CONNECT_TRIES) { attempt ->
-            _state.value = TagState.Busy(context.getString(R.string.status_connecting))
-            val session = TagSession(context, target)
+    private fun overall(progress: Map<String, TagProgress>): TagState {
+        val single = progress.values.singleOrNull()
+        if (single != null) return when (single.kind) {
+            TagProgress.Kind.BUSY -> TagState.Busy(single.text, single.percent)
+            TagProgress.Kind.LIT -> TagState.Lit(single.text)
+            TagProgress.Kind.DONE -> TagState.Done(single.text)
+            TagProgress.Kind.FAILED -> TagState.Failed(single.text)
+        }
+        val sum = TagSummary.of(progress.values)
+        return when {
+            // Zodra er één lampje aan is, moet Stoppen meteen kunnen.
+            sum.lit > 0 -> TagState.Lit(context.getString(R.string.status_led_count, sum.lit, sum.total))
+            sum.busy > 0 -> TagState.Busy(context.getString(R.string.status_count, sum.done, sum.total), sum.percent)
+            sum.failed == 0 -> TagState.Done(doneText)
+            else -> TagState.Failed(
+                context.getString(
+                    R.string.error_some_tags, sum.done, sum.total,
+                    lastTargets.filter { progress[it.address]?.kind == TagProgress.Kind.FAILED }
+                        .joinToString { it.label },
+                )
+            )
+        }
+    }
+
+    // ---------- Zoeken en verbinden ----------
+
+    /** Zoekt alle tags in één keer. Wie na een tijdje stilte ontbreekt, is niet in de buurt. */
+    private suspend fun discover(tags: List<KnownTag>): Map<String, BluetoothDevice> {
+        val found = mutableMapOf<String, BluetoothDevice>()
+        if (tags.isEmpty()) return found
+        tags.forEach { busy(it, R.string.status_searching, it.label) }
+        val wanted = tags.map { it.address }.toMutableSet()
+        var deadline = SystemClock.elapsedRealtime() + SEARCH_TIME
+        coroutineScope {
+            val results = scan().produceIn(this)
+            while (wanted.isNotEmpty()) {
+                val left = deadline - SystemClock.elapsedRealtime()
+                val result = withTimeoutOrNull(left.coerceAtLeast(0)) { results.receive() } ?: break
+                if (!wanted.remove(result.device.address)) continue
+                found[result.device.address] = result.device
+                deadline = minOf(deadline, SystemClock.elapsedRealtime() + QUIET_TIME)
+            }
+            results.cancel()
+        }
+        return found
+    }
+
+    private suspend fun waitForTag(tag: KnownTag): BluetoothDevice {
+        busy(tag, R.string.status_searching, tag.label)
+        val found = withTimeoutOrNull(SEARCH_TIME) { scan().first { it.device.address == tag.address } }
+        return (found ?: throw TagException(context.getString(R.string.error_not_found, tag.label))).device
+    }
+
+    private suspend fun <T> withSession(tag: KnownTag, device: BluetoothDevice?, block: suspend (TagSession) -> T): T {
+        var known = device
+        for (attempt in 1..CONNECT_TRIES) {
+            // De tag zendt maar eens per 2 seconden uit. Verbind pas weer als hij echt te horen is.
+            val session = connecting.withLock {
+                val target = known ?: waitForTag(tag)
+                known = null
+                busy(tag, R.string.status_connecting)
+                connect(target, lastTry = attempt == CONNECT_TRIES)
+            } ?: continue
             try {
-                session.open()
                 return block(session)
-            } catch (e: TagUnreachableException) {
-                if (attempt == CONNECT_TRIES - 1) throw e
             } finally {
                 withContext(NonCancellable) { session.close() }
             }
-            // De tag zendt maar eens per 2 seconden uit. Verbind pas weer als hij echt te horen is.
-            target = waitForTag(target.address, target.name ?: context.getString(R.string.tag))
         }
         fail(R.string.error_connect)
     }
 
-    private suspend fun upload(session: TagSession, image: ByteArray): String {
-        showProgress(0)
+    /** Geeft null als er geen contact kwam en opnieuw proberen nog zin heeft. */
+    private suspend fun connect(target: BluetoothDevice, lastTry: Boolean): TagSession? {
+        val session = TagSession(context, target)
+        var open = false
+        try {
+            session.open()
+            open = true
+            return session
+        } catch (e: TagUnreachableException) {
+            if (lastTry) throw e
+            return null
+        } finally {
+            if (!open) withContext(NonCancellable) { session.close() }
+        }
+    }
+    private suspend fun upload(tag: KnownTag, session: TagSession, image: ByteArray): String {
+        showProgress(tag, 0)
         session.write(EslProtocol.announceImage(image))
         var block = -1
         var part = 0
@@ -282,7 +430,7 @@ class TagManager(private val context: Context) {
 
                 EslProtocol.MSG_PART_OK -> {
                     part++
-                    showProgress(((block * 4096 + part * 230) * 100 / image.size).coerceIn(0, 100))
+                    showProgress(tag, ((block * 4096 + part * 230) * 100 / image.size).coerceIn(0, 100))
                     if (part < packets.size) session.write(packets[part])
                 }
 
@@ -327,29 +475,19 @@ class TagManager(private val context: Context) {
         fail(R.string.error_no_answer)
     }
 
-    private fun showProgress(percent: Int) {
-        _state.value = TagState.Busy(context.getString(R.string.status_sending, percent), percent)
-    }
+    private fun showProgress(tag: KnownTag, percent: Int) = report(
+        tag, TagProgress(TagProgress.Kind.BUSY, context.getString(R.string.status_sending, percent), percent)
+    )
 
     private fun fail(error: Int): Nothing = throw TagException(context.getString(error))
 
-    private fun loadTag(): KnownTag? {
-        val address = prefs.getString("address", null) ?: return null
-        return KnownTag(address, prefs.getString("name", null) ?: address)
-    }
-
-    private fun saveTag(tag: KnownTag) {
-        prefs.edit {
-            putString("address", tag.address)
-            putString("name", tag.name)
-        }
-        _tag.value = tag
-    }
-
-    private companion object {
-        const val MAX_ERRORS = 20
-        const val CONNECT_TRIES = 3
-        const val MAX_DROPS = 3
-        val ALL_LEDS = LedColor(red = true, green = true, blue = true)
+    companion object {
+        const val MAX_PARALLEL = 3
+        private const val SEARCH_TIME = 30_000L
+        private const val QUIET_TIME = 12_000L
+        private const val MAX_ERRORS = 20
+        private const val CONNECT_TRIES = 3
+        private const val MAX_DROPS = 3
+        private val ALL_LEDS = LedColor(red = true, green = true, blue = true)
     }
 }

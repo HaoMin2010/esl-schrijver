@@ -5,14 +5,23 @@
     <string name="retry">Opnieuw</string>
     <string name="open_settings">Instellingen</string>
 
-    <string name="tag">Tag</string>
+    <string name="tags">Tags</string>
     <string name="no_tag">Nog geen tag gekoppeld</string>
     <string name="scan">Zoeken</string>
     <string name="scan_title">Tags in de buurt</string>
-    <string name="scan_busy">Zoeken… Houd je telefoon dicht bij de tag.</string>
-    <string name="scan_finished">Zoeken klaar. Tik op een tag om te koppelen.</string>
+    <string name="scan_busy">Zoeken… Vink alle tags aan die je wilt koppelen.</string>
+    <string name="scan_finished">Zoeken klaar. Vink je tags aan en tik op Koppelen.</string>
     <string name="scan_nothing">Geen tag gevonden. Controleer de batterijen en of de tag niet met een ander apparaat verbonden is.</string>
     <string name="signal">Signaal %1$d dBm</string>
+    <string name="signal_known">Al gekoppeld · %1$s · signaal %2$d dBm</string>
+    <string name="pair">Koppelen</string>
+    <string name="pair_count">Koppelen (%1$d)</string>
+    <string name="tags_help">Alle aangevinkte tags krijgen hetzelfde ontwerp.</string>
+    <string name="tag_line">%1$s · %2$s</string>
+    <string name="remove_tag">Uit de lijst halen</string>
+    <string name="remove_tag_title">Tag uit de lijst halen?</string>
+    <string name="remove_tag_text">\"%1$s\" verdwijnt uit de lijst. Het beeld op de tag blijft staan. Je kunt hem later opnieuw koppelen.</string>
+    <string name="led_too_many">Het lampje werkt bij maximaal %1$d tags tegelijk. Vink er minder aan.</string>
 
     <string name="preview">Voorbeeld van de tag. Versleep een onderdeel of de foto. Maat en volgorde kun je ook hieronder aanpassen.</string>
     <string name="rotate">Draaien</string>
@@ -66,6 +75,7 @@
 
     <string name="save">Opslaan</string>
     <string name="send">Versturen</string>
+    <string name="send_count">Versturen naar %1$d tags</string>
     <string name="save_title">Ontwerp opslaan</string>
     <string name="update">Bijwerken</string>
     <string name="save_as_new">Als nieuw</string>
@@ -87,6 +97,12 @@
     <string name="delete_title">Ontwerp verwijderen?</string>
     <string name="delete_text">\"%1$s\" wordt definitief verwijderd.</string>
 
+    <string name="status_waiting">Wacht op zijn beurt…</string>
+    <string name="status_count">%1$d van %2$d tags klaar…</string>
+    <string name="status_all_paired">%1$d tags zijn gekoppeld</string>
+    <string name="status_all_sent">Verstuurd naar %1$d tags. De schermen verversen nu, dat duurt ongeveer 17 seconden.</string>
+    <string name="status_led_count">Lampje aan bij %1$d van %2$d tags</string>
+    <string name="error_some_tags">%1$d van %2$d tags gelukt. Niet gelukt: %3$s.</string>
     <string name="status_searching">%1$s zoeken…</string>
     <string name="status_connecting">Verbinden…</string>
     <string name="status_paired">%1$s is gekoppeld</string>
@@ -101,7 +117,7 @@
     <string name="error_bluetooth_off">Bluetooth staat uit.</string>
     <string name="error_scan">Zoeken is niet gelukt. Wacht een halve minuut en probeer het opnieuw.</string>
     <string name="error_permission">De app heeft geen toestemming voor Bluetooth.</string>
-    <string name="error_no_tag">Koppel eerst een tag op het hoofdscherm.</string>
+    <string name="error_no_tag">Koppel een tag op het hoofdscherm en vink hem aan.</string>
     <string name="error_not_found">%1$s zendt niets uit. Verbreek andere verbindingen, haal de batterijen er 10 seconden uit en probeer het opnieuw.</string>
     <string name="error_connect">Verbinden met de tag is niet gelukt.</string>
     <string name="error_connection_lost">De verbinding met de tag is weggevallen.</string>

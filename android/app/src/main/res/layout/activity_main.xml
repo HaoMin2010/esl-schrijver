@@ -10,14 +10,16 @@
     <androidx.core.widget.NestedScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
             <com.google.android.material.card.MaterialCardView style="@style/Card.Esl">
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:padding="16dp">
-                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                        <TextView style="@style/Heading.Esl" android:text="@string/tag" />
-                        <TextView android:id="@+id/tag_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_secondary" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingVertical="16dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingHorizontal="16dp">
+                        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="8dp" android:orientation="vertical">
+                            <TextView style="@style/Heading.Esl" android:text="@string/tags" />
+                            <TextView android:id="@+id/tag_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_secondary" />
+                        </LinearLayout>
+                        <com.google.android.material.button.MaterialButton android:id="@+id/scan_button" style="@style/Button.Esl.Outlined" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/scan" />
                     </LinearLayout>
-                    <com.google.android.material.button.MaterialButton android:id="@+id/scan_button" style="@style/Button.Esl.Outlined" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/scan" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+                    <androidx.recyclerview.widget.RecyclerView android:id="@+id/tag_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
+                </LinearLayout>            </com.google.android.material.card.MaterialCardView>
             <com.google.android.material.card.MaterialCardView style="@style/Card.Esl">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
                     <TextView style="@style/Heading.Esl" android:text="@string/parts" />
@@ -129,6 +131,7 @@
                         <TextView style="@style/Label.Esl" android:text="@string/led_blue" />
                         <com.google.android.material.slider.Slider android:id="@+id/led_blue" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/led_blue" android:stepSize="1" android:valueFrom="0" android:valueTo="1" android:value="0" />
                         <TextView style="@style/Label.Esl" android:text="@string/led_help" />
+                        <TextView android:id="@+id/led_warning" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@color/red_light" />
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
                             <com.google.android.material.button.MaterialButton android:id="@+id/led_start" style="@style/Button.Esl.Filled" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:layout_weight="1" android:text="@string/led_start" />
                             <com.google.android.material.button.MaterialButton android:id="@+id/led_stop" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/led_stop" />

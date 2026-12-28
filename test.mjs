@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as P from './protocol.js';
 import * as D from './design.js';
+import * as T from './taglist.js';
 
 const hex = (data) => Buffer.from(data).toString('hex').toUpperCase();
 const sha = (data) => createHash('sha256').update(data).digest('hex');
@@ -93,6 +94,25 @@ test('grepen passen de maat aan', () => {
   assert.deepEqual(D.resize(box, 1, 1, 40, 20, 250, 122, true).box, { x: 20, y: 20, w: 80, h: 40 });
   assert.deepEqual(D.resize(box, -1, 0, -9, 5, 250, 122, true).box, { x: 11, y: 20, w: 49, h: 20 });
   assert.equal(D.resize(box, 1, 0, -100, 0, 250, 122, true).box.w, 4);
+});
+
+test('de lijst met tags neemt de oude ene tag over en houdt eigen namen', () => {
+  const old = T.parseTags(null, 'ATC_1');
+  assert.deepEqual(old, [{ code: 'ATC_1', name: '', selected: true }]);
+  assert.deepEqual(T.parseTags('kapot', null), []);
+  const named = T.changeTag(T.addTag(old, 'ATC_2'), 'ATC_1', { name: 'Keuken', selected: false });
+  assert.deepEqual(T.parseTags(JSON.stringify(named), 'ATC_9'), named);
+  assert.deepEqual(T.addTag(named, 'ATC_1')[0], { code: 'ATC_1', name: 'Keuken', selected: true });
+});
+
+test('voortgang van meerdere tags telt op tot één melding', () => {
+  const tags = T.addTag(T.addTag(T.addTag([], 'ATC_1'), 'ATC_2'), 'ATC_3');
+  const sum = (...items) => T.summarize(tags, new Map(items.map((item, i) => [tags[i].code, item])), (n) => `alle ${n}`);
+  const [done, failed, lit] = ['done', 'failed', 'lit'].map((kind) => ({ kind, text: kind }));
+  assert.deepEqual(sum(done, failed, { kind: 'busy', percent: 40 }), { kind: 'busy', text: '1 van 3 tags klaar…', percent: 80 });
+  assert.equal(sum(lit, { kind: 'busy' }, failed).kind, 'lit');
+  assert.deepEqual(sum(done, done, done), { kind: 'done', text: 'alle 3' });
+  assert.equal(sum(done, failed, done).text, '2 van 3 tags gelukt. Niet gelukt: ATC_2.');
 });
 
 test('een open vorm is alleen bij de rand aan te raken', () => {

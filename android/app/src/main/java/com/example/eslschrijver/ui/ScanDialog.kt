@@ -1,6 +1,5 @@
 package com.example.eslschrijver.ui
 
-import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
@@ -9,23 +8,29 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.eslschrijver.R
 import com.example.eslschrijver.ble.FoundTag
+import com.example.eslschrijver.ble.KnownTag
 import com.example.eslschrijver.ble.TagException
 import com.example.eslschrijver.ble.TagManager
 import com.example.eslschrijver.databinding.DialogScanBinding
-import com.example.eslschrijver.databinding.ItemTagBinding
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Lijst met gevonden tags, die tijdens het zoeken wordt bijgewerkt. */
+/** Lijst met gevonden tags om aan te vinken, die tijdens het zoeken wordt bijgewerkt. */
 class ScanDialog(private val activity: AppCompatActivity, private val tags: TagManager) {
 
     fun show() {
         val dialog = BottomSheetDialog(activity)
         val views = DialogScanBinding.inflate(activity.layoutInflater)
-        val adapter = TagAdapter {
+        val known = tags.store.tags.value.associateBy { it.address }
+        val adapter = TagAdapter(known) { count ->
+            views.pairButton.isEnabled = count > 0
+            views.pairButton.text =
+                if (count > 1) activity.getString(R.string.pair_count, count) else activity.getString(R.string.pair)
+        }
+        views.pairButton.setOnClickListener {
             dialog.dismiss()
-            tags.pair(it)
+            tags.pair(adapter.chosen)
         }
         views.tagList.layoutManager = LinearLayoutManager(activity)
         views.tagList.adapter = adapter
@@ -47,9 +52,14 @@ class ScanDialog(private val activity: AppCompatActivity, private val tags: TagM
         dialog.show()
     }
 
-    private class TagAdapter(private val onClick: (FoundTag) -> Unit) : RecyclerView.Adapter<TagHolder>() {
+    private class TagAdapter(
+        private val known: Map<String, KnownTag>,
+        private val onChosen: (Int) -> Unit,
+    ) : RecyclerView.Adapter<TagHolder>() {
         private val items = mutableListOf<FoundTag>()
+        private val checked = mutableSetOf<String>()
 
+        val chosen get() = items.filter { it.device.address in checked }
         fun add(tag: FoundTag) {
             val at = items.indexOfFirst { it.device.address == tag.device.address }
             if (at < 0) {
@@ -63,16 +73,25 @@ class ScanDialog(private val activity: AppCompatActivity, private val tags: TagM
 
         override fun getItemCount() = items.size
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-            TagHolder(ItemTagBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = TagHolder(parent)
 
-        override fun onBindViewHolder(holder: TagHolder, position: Int) {
+        override fun onBindViewHolder(holder: TagHolder, position: Int) = with(holder.views) {
             val tag = items[position]
-            holder.views.tagName.text = tag.name
-            holder.views.tagSignal.text = holder.itemView.context.getString(R.string.signal, tag.rssi)
-            holder.itemView.setOnClickListener { onClick(tag) }
+            val address = tag.device.address
+            val old = known[address]
+            tagName.text = old?.label ?: tag.name
+            tagDetail.text = if (old == null) {
+                root.context.getString(R.string.signal, tag.rssi)
+            } else {
+                root.context.getString(R.string.signal_known, tag.name, tag.rssi)
+            }
+            tagMenu.isVisible = false
+            tagCheck.isChecked = address in checked
+            root.setOnClickListener {
+                if (!checked.remove(address)) checked += address
+                tagCheck.isChecked = address in checked
+                onChosen(checked.size)
+            }
         }
     }
-
-    private class TagHolder(val views: ItemTagBinding) : RecyclerView.ViewHolder(views.root)
 }
