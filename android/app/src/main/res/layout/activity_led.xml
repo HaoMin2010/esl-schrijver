@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/main" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" app:menu="@menu/led" app:navigationContentDescription="@string/back" app:navigationIcon="@drawable/ic_back" app:title="@string/led" />
+    <com.example.eslschrijver.ui.LedPreviewView android:id="@+id/led_preview" android:layout_width="match_parent" android:layout_height="72dp" android:contentDescription="@string/led_preview" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="16dp">
+        <com.google.android.material.button.MaterialButton android:id="@+id/add_block_button" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingHorizontal="4dp" android:layout_marginEnd="8dp" android:text="@string/add_block" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/effect_button" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:paddingHorizontal="4dp" android:text="@string/effects" />
+    </LinearLayout>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp">
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/block_list" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:paddingHorizontal="16dp" android:paddingBottom="8dp" />
+        <TextView android:id="@+id/empty_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="24dp" android:text="@string/led_program_help" android:textColor="@color/text_secondary" />
+    </FrameLayout>
+    <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/loop_switch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:paddingHorizontal="16dp" android:saveEnabled="false" android:text="@string/led_loop" />
+    <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/walk_switch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="48dp" android:paddingHorizontal="16dp" android:saveEnabled="false" android:text="@string/led_walk" />
+    <TextView android:id="@+id/led_warning" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="16dp" android:textColor="@color/red_light" />
+    <include android:id="@+id/status" layout="@layout/view_status" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="16dp" android:paddingVertical="8dp">
+        <com.google.android.material.button.MaterialButton android:id="@+id/led_stop" style="@style/Button.Esl.Outlined" android:layout_width="0dp" android:layout_height="56dp" android:layout_marginEnd="8dp" android:layout_weight="1" android:text="@string/led_stop" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/led_start" style="@style/Button.Esl.Filled" android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="2" android:text="@string/led_play" />
+    </LinearLayout>
+</LinearLayout>

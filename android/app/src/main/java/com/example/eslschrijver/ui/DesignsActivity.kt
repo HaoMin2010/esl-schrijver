@@ -1,8 +1,10 @@
 package com.example.eslschrijver.ui
 
+import android.content.ClipData
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -10,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.PopupMenu
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -36,6 +39,10 @@ class DesignsActivity : AppCompatActivity() {
     private val model: DesignsViewModel by viewModels()
     private val gate = BluetoothGate(this)
 
+    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(model::import)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
@@ -49,6 +56,13 @@ class DesignsActivity : AppCompatActivity() {
             insets
         }
         views.toolbar.setNavigationOnClickListener { finish() }
+        if (model.advanced) {
+            views.toolbar.inflateMenu(R.menu.designs)
+            views.toolbar.setOnMenuItemClickListener {
+                pickFile.launch(arrayOf("*/*"))
+                true
+            }
+        }
         views.status.retryButton.setOnClickListener { gate.run(model.tags::retry) }
         val adapter = DesignAdapter(::open, ::showMenu)
         views.designList.layoutManager = LinearLayoutManager(this)
@@ -78,6 +92,8 @@ class DesignsActivity : AppCompatActivity() {
     private fun showMenu(anchor: View, item: DesignsViewModel.Item) {
         PopupMenu(this, anchor).apply {
             inflate(R.menu.design)
+            menu.findItem(R.id.action_share_file).isVisible = model.advanced
+            menu.findItem(R.id.action_share_picture).isVisible = model.advanced
             setOnMenuItemClickListener {
                 when (it.itemId) {
                     R.id.action_send -> gate.run { model.send(item) }
@@ -85,12 +101,22 @@ class DesignsActivity : AppCompatActivity() {
                         model.rename(item.id, name)
                     }
                     R.id.action_duplicate -> model.duplicate(item)
+                    R.id.action_share_file -> model.share(item, asPicture = false, ::share)
+                    R.id.action_share_picture -> model.share(item, asPicture = true, ::share)
                     R.id.action_delete -> confirmDelete(item)
                 }
                 true
             }
             show()
         }
+    }
+
+    private fun share(uri: Uri, type: String) {
+        val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // De app die kiest, heeft de toestemming ook nodig voor een voorbeeld.
+        send.clipData = ClipData.newRawUri(null, uri)
+        startActivity(Intent.createChooser(send, null))
     }
 
     private fun confirmDelete(item: DesignsViewModel.Item) {

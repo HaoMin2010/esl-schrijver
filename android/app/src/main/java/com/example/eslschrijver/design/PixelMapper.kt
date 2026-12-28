@@ -1,12 +1,67 @@
 package com.example.eslschrijver.design
 
 import com.example.eslschrijver.ble.EslProtocol
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
 
 /** Kleuren omzetten en draaien, zonder Android-afhankelijkheden zodat het te testen is. */
 object PixelMapper {
     const val WHITE = 0xFFFFFFFF.toInt()
     const val BLACK = 0xFF000000.toInt()
     const val RED = 0xFFFF0000.toInt()
+
+    /** Manieren om een afbeelding om te zetten. */
+    const val NO_PATTERN = 0
+    const val FINE = 1
+    const val GRID = 2
+    const val DOTS = 3
+
+    private val BAYER = IntArray(64) { i ->
+        val x = i % 8
+        val y = i / 8
+        (0 until 3).fold(0) { sum, bit ->
+            sum or (((x xor y) shr bit and 1) shl (5 - 2 * bit)) or ((y shr bit and 1) shl (4 - 2 * bit))
+        }
+    }
+
+    fun quantize(pixels: IntArray, width: Int, pattern: Int, red: Boolean) {
+        if (pattern != GRID && pattern != DOTS) return quantize(pixels, width, pattern == FINE, red)
+        for (i in pixels.indices) {
+            val threshold = if (pattern == GRID) grid(i % width, i / width) else dots(i % width, i / width)
+            pixels[i] = mix(pixels[i], threshold, red)
+        }
+    }
+
+    /** Bootst alle kleuren die de tag niet kent na met een vast stippenpatroon. */
+    fun stipple(pixels: IntArray, width: Int) {
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            if (p != WHITE && p != BLACK && p != RED) pixels[i] = mix(p, grid(i % width, i / width), true)
+        }
+    }
+
+    private fun grid(x: Int, y: Int) = (BAYER[y % 8 * 8 + x % 8] + 0.5f) / 64
+
+    /** Ronde stippen die groeien, zoals in een oude krant. */
+    private fun dots(x: Int, y: Int): Float {
+        val step = 2 * PI / 6
+        return (0.5 + (cos(x * step) + cos(y * step)) / 4).toFloat().coerceIn(0.01f, 0.99f)
+    }
+
+    /** Verdeelt een kleur over rood, wit en zwart; [threshold] kiest welke deze pixel wordt. */
+    private fun mix(color: Int, threshold: Float, red: Boolean): Int {
+        val r = (color shr 16 and 0xFF) / 255f
+        val g = (color shr 8 and 0xFF) / 255f
+        val b = (color and 0xFF) / 255f
+        val redPart = if (red) (r - max(g, b)).coerceAtLeast(0f) else 0f
+        val whitePart = r * 0.299f + g * 0.587f + b * 0.114f - redPart * 0.299f
+        return when {
+            threshold < redPart -> RED
+            threshold < redPart + whitePart -> WHITE
+            else -> BLACK
+        }
+    }
 
     /** Beperkt ARGB-pixels ter plekke tot zwart, wit en eventueel rood. */
     fun quantize(pixels: IntArray, width: Int, dither: Boolean, red: Boolean) {

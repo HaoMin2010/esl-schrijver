@@ -48,6 +48,9 @@ data class LedColor(val red: Boolean, val green: Boolean, val blue: Boolean) {
 
     companion object {
         val OFF = LedColor(red = false, green = false, blue = false)
+
+        /** 1 is rood, 2 groen en 4 blauw; opgeteld geven ze mengkleuren. */
+        fun of(mask: Int) = LedColor(mask and 1 != 0, mask and 2 != 0, mask and 4 != 0)
     }
 }
 
@@ -133,14 +136,77 @@ class TagManager(private val context: Context, val store: TagStore) {
         targets = { only ?: store.selected.take(MAX_PARALLEL) },
         allDone = R.string.status_led_off,
     ) { tag, device ->
+        lamp(tag, device, if (steady) R.string.status_led_steady else R.string.status_led_blink) { session, pins ->
+            light(session, pins, color)
+            while (true) {
+                if (steady) {
+                    // Herhalen, want de tag kan het lampje ook zelf even gebruiken.
+                    delay(REFRESH_TIME)
+                } else {
+                    delay(250)
+                    light(session, pins, LedColor.OFF, only = color)
+                    delay(350)
+                }
+                light(session, pins, color, only = if (steady) ALL_LEDS else color)
+            }
+        }
+    }
+
+    /** Speelt een programma van codeblokjes; alle tags volgen dezelfde klok. */
+    fun startProgram(program: LedProgram, only: List<KnownTag>? = null) {
+        var epoch = 0L
+        start(
+            again = { startProgram(program, it) },
+            targets = { only ?: store.selected.take(MAX_PARALLEL) },
+            allDone = R.string.status_led_done,
+        ) { tag, device ->
+            lamp(tag, device, R.string.status_led_program) { session, pins ->
+                if (epoch == 0L) {
+                    // Begin pas als elke tag verbonden of mislukt is.
+                    withTimeoutOrNull(START_TOGETHER) {
+                        _progress.first { all -> all.values.none { it.kind == TagProgress.Kind.BUSY } }
+                    }
+                    if (epoch == 0L) epoch = SystemClock.elapsedRealtime()
+                }
+                val index = lastTargets.indexOfFirst { it.address == tag.address }
+                play(session, pins, LedPlayer(program, lastTargets.size), index, epoch)
+            }
+        }
+    }
+
+    private suspend fun play(
+        session: TagSession, pins: EslProtocol.LedPins, player: LedPlayer, index: Int, epoch: Long,
+    ) {
+        var shown = LedColor.OFF
+        var refreshed = SystemClock.elapsedRealtime()
+        while (true) {
+            val now = SystemClock.elapsedRealtime()
+            val color = LedColor.of(player.colorAt(now - epoch, index) ?: return)
+            val changed = LedColor(color.red != shown.red, color.green != shown.green, color.blue != shown.blue)
+            if (!changed.isOff || now - refreshed >= REFRESH_TIME) {
+                light(session, pins, color, only = if (changed.isOff) ALL_LEDS else changed)
+                shown = color
+                refreshed = now
+            }
+            val left = epoch + player.endAt(now - epoch) - SystemClock.elapsedRealtime()
+            delay(left.coerceIn(0, REFRESH_TIME))
+        }
+    }
+
+    /** Verbindt, laat [play] het lampje bedienen en verbindt opnieuw als de tag wegvalt. */
+    private suspend fun lamp(
+        tag: KnownTag, device: BluetoothDevice, text: Int,
+        play: suspend (TagSession, EslProtocol.LedPins) -> Unit,
+    ): String {
         var known: BluetoothDevice? = device
         var drops = 0
         while (true) {
             var litSince = 0L
             try {
                 withSession(tag, known) { session ->
-                    keepLit(tag, session, color, steady) { litSince = SystemClock.elapsedRealtime() }
+                    keepLit(tag, session, text, { litSince = SystemClock.elapsedRealtime() }) { play(session, it) }
                 }
+                return context.getString(R.string.status_led_done)
             } catch (e: TagException) {
                 // Viel de verbinding weg terwijl het lampje aan was, ga dan vanzelf verder.
                 if (litSince == 0L) {
@@ -152,12 +218,11 @@ class TagManager(private val context: Context, val store: TagStore) {
             }
             known = null
         }
-        @Suppress("UNREACHABLE_CODE")
-        ""
     }
 
     private suspend fun keepLit(
-        tag: KnownTag, session: TagSession, color: LedColor, steady: Boolean, onLit: () -> Unit,
+        tag: KnownTag, session: TagSession, text: Int, onLit: () -> Unit,
+        play: suspend (EslProtocol.LedPins) -> Unit,
     ) {
         busy(tag, R.string.status_led)
         val pins = readLedPins(session)
@@ -166,21 +231,10 @@ class TagManager(private val context: Context, val store: TagStore) {
         }
         maybeLit += tag
         try {
-            light(session, pins, color)
+            light(session, pins, LedColor.OFF)
             onLit()
-            val text = if (steady) R.string.status_led_steady else R.string.status_led_blink
             report(tag, TagProgress(TagProgress.Kind.LIT, context.getString(text)))
-            while (true) {
-                if (steady) {
-                    // Herhalen, want de tag kan het lampje ook zelf even gebruiken.
-                    delay(3_000)
-                } else {
-                    delay(250)
-                    light(session, pins, LedColor.OFF, only = color)
-                    delay(350)
-                }
-                light(session, pins, color, only = if (steady) ALL_LEDS else color)
-            }
+            play(pins)
         } finally {
             withContext(NonCancellable) {
                 try {
@@ -192,7 +246,6 @@ class TagManager(private val context: Context, val store: TagStore) {
             }
         }
     }
-
     fun stopLed(only: List<KnownTag>? = null) {
         val lit = _state.value is TagState.Lit
         start(
@@ -488,6 +541,8 @@ class TagManager(private val context: Context, val store: TagStore) {
         private const val MAX_ERRORS = 20
         private const val CONNECT_TRIES = 3
         private const val MAX_DROPS = 3
+        private const val REFRESH_TIME = 3_000L
+        private const val START_TOGETHER = 60_000L
         private val ALL_LEDS = LedColor(red = true, green = true, blue = true)
     }
 }

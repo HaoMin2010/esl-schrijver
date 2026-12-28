@@ -2,10 +2,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <include domain="file" path="designs/" />
-        <include domain="sharedpref" path="tag.xml" />
+        <include domain="sharedpref" path="tag.xml" /><include domain="sharedpref" path="led.xml" />
     </cloud-backup>
     <device-transfer>
         <include domain="file" path="designs/" />
-        <include domain="sharedpref" path="tag.xml" />
+        <include domain="sharedpref" path="tag.xml" /><include domain="sharedpref" path="led.xml" />
     </device-transfer>
 </data-extraction-rules>

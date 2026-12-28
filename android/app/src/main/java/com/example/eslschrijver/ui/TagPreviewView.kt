@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
@@ -17,6 +18,8 @@ import com.example.eslschrijver.R
 import com.example.eslschrijver.design.Box
 import com.example.eslschrijver.design.Part
 import com.example.eslschrijver.design.PartGeometry
+import com.example.eslschrijver.design.Stroke
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -36,6 +39,23 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
     /** Een onderdeel is versleept; alle aanroepen van een sleep hebben hetzelfde nummer. */
     var onPlace: ((id: Int, box: Box, gesture: Int) -> Unit)? = null
     var movable = false
+
+    /** Met twee vingers is het gekozen onderdeel gedraaid; alleen als [twistable] aanstaat. */
+    var onTurn: ((id: Int, degrees: Int, gesture: Int) -> Unit)? = null
+    var twistable = false
+
+    /** Raster van [PartGeometry.GRID] pixels, waarop slepen vastklikt. */
+    private var grid = false
+
+    /** Lijnen van een tekening in pixels van het ontwerp; null als er niet getekend wordt. */
+    var strokes: List<Stroke>? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+    var penColor = Color.BLACK
+    var penWidth = 3
+    var onStrokes: (() -> Unit)? = null
 
     private var bitmap: Bitmap? = null
     private var rotation = 0
@@ -58,6 +78,12 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
         color = context.getColor(R.color.selection)
         strokeWidth = 1.5f * density
     }
+    private val gridPaint = Paint().apply { color = Color.argb(90, 0, 120, 200) }
+    private val penPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.selection) }
     private val handleRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 
@@ -74,6 +100,8 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
     private var gesture = 0
     private var dragged: Part? = null
     private var handle: Pair<Int, Int>? = null
+    private var twisted: Part? = null
+    private var twistStart = 0f
     private var guideX: Int? = null
     private var guideY: Int? = null
 
@@ -87,7 +115,8 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
         },
     )
 
-    fun show(bitmap: Bitmap, rotation: Int, parts: List<Part>, ink: Map<Int, Box>, selectedId: Int?) {
+    fun show(bitmap: Bitmap, rotation: Int, parts: List<Part>, ink: Map<Int, Box>, selectedId: Int?, grid: Boolean) {
+        this.grid = grid
         this.bitmap = bitmap
         this.rotation = rotation
         this.parts = parts
@@ -117,8 +146,60 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
         canvas.drawRect(screen.left - border, screen.top - border, screen.right + border, screen.bottom + border, rimPaint)
         drawBarcode(canvas, side * scale)
         canvas.drawBitmap(b, null, screen, bitmapPaint)
-        drawSelection(canvas)
+        if (grid) drawGrid(canvas, b)
+        if (strokes == null) drawSelection(canvas) else drawStrokes(canvas)
     }
+
+    private fun drawGrid(canvas: Canvas, b: Bitmap) {
+        for (x in PartGeometry.GRID until b.width step PartGeometry.GRID) {
+            canvas.drawLine(screen.left + x * pixel, screen.top, screen.left + x * pixel, screen.bottom, gridPaint)
+        }
+        for (y in PartGeometry.GRID until b.height step PartGeometry.GRID) {
+            canvas.drawLine(screen.left, screen.top + y * pixel, screen.right, screen.top + y * pixel, gridPaint)
+        }
+    }
+
+    private fun drawStrokes(canvas: Canvas) {
+        penPaint.color = penColor
+        penPaint.strokeWidth = penWidth * pixel
+        canvas.save()
+        canvas.clipRect(screen)
+        for (stroke in strokes.orEmpty()) {
+            val path = Path()
+            stroke.forEachIndexed { i, (x, y) ->
+                val px = screen.left + x * pixel
+                val py = screen.top + y * pixel
+                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            }
+            if (stroke.size == 1) path.rLineTo(0.1f, 0f)
+            canvas.drawPath(path, penPaint)
+        }
+        canvas.restore()
+    }
+
+    private fun drawWithPen(event: MotionEvent) {
+        val b = bitmap ?: return
+        fun point(x: Float, y: Float) = ((x - screen.left) / pixel).coerceIn(0f, b.width.toFloat()) to
+            ((y - screen.top) / pixel).coerceIn(0f, b.height.toFloat())
+        val all = strokes.orEmpty()
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> strokes = all + listOf(listOf(point(event.x, event.y)))
+            MotionEvent.ACTION_MOVE -> {
+                val line = all.lastOrNull()?.toMutableList() ?: return
+                for (i in 0..event.historySize) {
+                    val p = if (i < event.historySize) point(event.getHistoricalX(i), event.getHistoricalY(i))
+                    else point(event.x, event.y)
+                    if (hypot(p.first - line.last().first, p.second - line.last().second) >= 0.7f) line += p
+                }
+                strokes = all.dropLast(1) + listOf(line)
+            }
+        }
+        onStrokes?.invoke()
+    }
+
+    private fun members(part: Part) = if (part.group == 0) listOf(part) else parts.filter { it.group == part.group }
+
+    private fun isFree(part: Part) = members(part).none { it.locked }
 
     private fun drawBarcode(canvas: Canvas, side: Float) {
         val vertical = rotation % 2 == 0
@@ -144,10 +225,16 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
 
     private fun drawSelection(canvas: Canvas) {
         val part = selectedPart() ?: return
+        for (member in members(part)) {
+            val frame = onScreen(member.box)
+            canvas.save()
+            canvas.rotate(member.angle.toFloat(), frame.centerX(), frame.centerY())
+            canvas.drawRect(frame, selectionPaint)
+            canvas.restore()
+        }
         val area = onScreen(part.box)
-        canvas.drawRect(area, selectionPaint)
-        for ((hx, hy) in handles(part, area)) {
-            val (x, y) = handlePoint(area, hx, hy)
+        if (isFree(part)) for ((hx, hy) in handles(part, area)) {
+            val (x, y) = handlePoint(area, hx, hy, part.angle)
             canvas.drawCircle(x, y, 7 * density, handleRimPaint)
             canvas.drawCircle(x, y, 5.5f * density, handlePaint)
         }
@@ -183,21 +270,22 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
     }
 
     /** Grepen blijven binnen het voorbeeld, ook als het onderdeel er deels buiten valt. */
-    private fun handlePoint(area: RectF, hx: Int, hy: Int): Pair<Float, Float> {
+    private fun handlePoint(area: RectF, hx: Int, hy: Int, angle: Int): Pair<Float, Float> {
         val edge = 8 * density
-        val x = if (hx < 0) area.left else if (hx > 0) area.right else area.centerX()
-        val y = if (hy < 0) area.top else if (hy > 0) area.bottom else area.centerY()
+        val (dx, dy) = PartGeometry.rotate(hx * area.width() / 2, hy * area.height() / 2, angle)
+        val x = area.centerX() + dx
+        val y = area.centerY() + dy
         return x.coerceIn(edge, width - edge) to y.coerceIn(edge, height - edge)
     }
 
     private fun findHandle(x: Float, y: Float): Pair<Int, Int>? {
-        val part = selectedPart() ?: return null
+        val part = selectedPart()?.takeIf(::isFree) ?: return null
         val area = onScreen(part.box)
         val nearest = handles(part, area).minByOrNull { (hx, hy) ->
-            val (px, py) = handlePoint(area, hx, hy)
+            val (px, py) = handlePoint(area, hx, hy, part.angle)
             hypot(px - x, py - y)
         } ?: return null
-        val (px, py) = handlePoint(area, nearest.first, nearest.second)
+        val (px, py) = handlePoint(area, nearest.first, nearest.second, part.angle)
         val distance = hypot(px - x, py - y)
         // Dichter bij het midden dan bij de greep betekent verplaatsen.
         val toCenter = hypot(area.centerX() - x, area.centerY() - y)
@@ -213,6 +301,10 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (pixel <= 0) return false
+        if (strokes != null) {
+            drawWithPen(event)
+            return true
+        }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             gesture++
             moved = false
@@ -222,10 +314,15 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
             dragged = if (handle != null) selectedPart() else partAt(event.x, event.y)
             dragged?.let { if (it.id != selectedId) onSelect?.invoke(it.id) }
         }
-        if (dragged != null) dragPart(event) else dragPhoto(event)
+        if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN && event.pointerCount == 2 && twistable) {
+            twisted = selectedPart()?.takeIf(::isFree)
+            twistStart = fingerAngle(event)
+        }
+        if (twisted != null) twist(event) else if (dragged != null) dragPart(event) else dragPhoto(event)
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
             if (dragged == null && !moved && event.actionMasked == MotionEvent.ACTION_UP) onSelect?.invoke(null)
             dragged = null
+            twisted = null
             handle = null
             guideX = null
             guideY = null
@@ -234,6 +331,21 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
         return true
     }
 
+    /** Na het draaien doet een achtergebleven vinger niets meer. */
+    private fun twist(event: MotionEvent) {
+        val part = twisted ?: return
+        moved = true
+        guideX = null
+        guideY = null
+        if (event.actionMasked != MotionEvent.ACTION_MOVE || event.pointerCount != 2) return
+        val degrees = part.degrees + (fingerAngle(event) - twistStart).roundToInt()
+        onTurn?.invoke(part.id, PartGeometry.snapAngle(degrees), gesture)
+    }
+
+    private fun fingerAngle(event: MotionEvent) = Math.toDegrees(
+        atan2((event.getY(1) - event.getY(0)).toDouble(), (event.getX(1) - event.getX(0)).toDouble())
+    ).toFloat()
+
     private fun dragPart(event: MotionEvent) {
         val part = dragged ?: return
         if (event.actionMasked != MotionEvent.ACTION_MOVE) return
@@ -241,15 +353,27 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
         val dy = event.y - downY
         if (!moved && hypot(dx, dy) < touchSlop) return
         moved = true
-        val x = (dx / pixel).roundToInt()
-        val y = (dy / pixel).roundToInt()
+        if (!isFree(part)) return
         val b = bitmap ?: return
         val grip = handle
-        val placed = if (grip == null) {
-            PartGeometry.move(part.box, x, y, b.width, b.height)
+        // Op het raster klikt de versleepte zijde vast, of bij verplaatsen de linkerbovenhoek.
+        val snap = grid && part.angle == 0
+        fun shift(delta: Float, at: Int, size: Int, side: Int?): Int {
+            val edge = if (side == 1) at + size else at
+            val target = edge + (delta / pixel).roundToInt()
+            return (if (snap) PartGeometry.toGrid(target) else target) - edge
+        }
+        val x = shift(dx, part.box.x, part.box.w, grip?.first)
+        val y = shift(dy, part.box.y, part.box.h, grip?.second)
+        val placed = if (grip == null && snap) {
+            val at = part.box.copy(x = part.box.x + x, y = part.box.y + y)
+            PartGeometry.Placed(PartGeometry.keepVisible(at, b.width, b.height))
+        } else if (grip == null) {
+            PartGeometry.move(part.box, x, y, b.width, b.height, tilted = part.angle != 0)
         } else {
             PartGeometry.resize(
                 part.box, grip.first, grip.second, x, y, b.width, b.height, proportional = !part.isText,
+                angle = part.angle, largest = part.maxSize,
             )
         }
         guideX = placed.guideX

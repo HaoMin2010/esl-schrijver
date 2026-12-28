@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <include domain="file" path="designs/" />
-    <include domain="sharedpref" path="tag.xml" />
+    <include domain="sharedpref" path="tag.xml" /><include domain="sharedpref" path="led.xml" />
 </full-backup-content>

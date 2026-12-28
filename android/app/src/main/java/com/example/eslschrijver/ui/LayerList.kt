@@ -13,6 +13,9 @@ import com.example.eslschrijver.databinding.ItemLayerBinding
 import com.example.eslschrijver.design.Part
 
 fun Part.label(context: Context): String {
+    if (kind == Part.STICKER) return context.resources.getStringArray(R.array.stickers)[sticker]
+    // De inhoud van een code kan een wifi-wachtwoord zijn en blijft daarom uit de lijst.
+    if (kind == Part.CODE) return context.resources.getStringArray(R.array.code_kinds)[code]
     val kindName = context.resources.getStringArray(R.array.part_kinds)[kind]
     val firstLine = text.trim().lineSequence().first()
     return if (firstLine.isEmpty()) kindName else context.getString(R.string.text_label, firstLine)
@@ -65,13 +68,14 @@ class LayerList(
         val next = parts.reversed()
         if (dragging || (next == items && selected == selectedId)) return
         // Alleen plaats of maat gewijzigd: dan ziet de lijst er hetzelfde uit.
-        val same = selected == selectedId && next.map { Triple(it.id, it.kind, it.text) } ==
-            items.map { Triple(it.id, it.kind, it.text) }
+        val same = selected == selectedId && next.map(::lookOf) == items.map(::lookOf)
         items.clear()
         items += next
         selectedId = selected
         if (!same) adapter.notifyDataSetChanged()
     }
+
+    private fun lookOf(part: Part) = listOf(part.id, part.kind, part.text, part.locked, part.group)
 
     private inner class Adapter : RecyclerView.Adapter<Holder>() {
         override fun getItemCount() = items.size
@@ -94,7 +98,12 @@ class LayerList(
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val part = items[position]
-            holder.views.layerName.text = part.label(holder.itemView.context)
+            val context = holder.itemView.context
+            holder.views.layerName.text = listOfNotNull(
+                part.label(context),
+                context.getString(R.string.layer_group, part.group).takeIf { part.group != 0 },
+                context.getString(R.string.layer_locked).takeIf { part.locked },
+            ).joinToString()
             holder.itemView.isSelected = part.id == selectedId
             holder.itemView.setBackgroundResource(if (part.id == selectedId) R.color.layer_selected else 0)
         }

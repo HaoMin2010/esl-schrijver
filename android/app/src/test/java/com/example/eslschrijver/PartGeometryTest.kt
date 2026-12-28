@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.eslschrijver.design.PixelMapper
 
 class PartGeometryTest {
 
@@ -91,5 +92,66 @@ class PartGeometryTest {
         val text = Part(1, Part.TEXT, box, text = "a")
         assertFalse(PartGeometry.hits(text, Box(80, 40, 10, 10), 55f, 35f, 2f))
         assertTrue(PartGeometry.hits(text, null, 55f, 35f, 2f))
+    }
+
+    @Test
+    fun freeAngleKeepsTheCenter() {
+        val part = Part(1, Part.STAR, Box(10, 20, 30, 50))
+        val tilted = PartGeometry.turnTo(part, 37)
+        assertEquals(part.box, tilted.box)
+        assertEquals(37, tilted.degrees)
+        val quarter = PartGeometry.turnTo(tilted, 90)
+        assertEquals(Box(0, 30, 50, 30), quarter.box)
+        assertEquals(1, quarter.turn)
+        assertEquals(0, quarter.angle)
+        assertEquals(part.copy(angle = 100), PartGeometry.turnTo(quarter, 100))
+        assertEquals(part, PartGeometry.turnTo(quarter, -360))
+        assertEquals(90, PartGeometry.snapAngle(87))
+        assertEquals(0, PartGeometry.snapAngle(358))
+        assertEquals(52, PartGeometry.snapAngle(52))
+    }
+
+    @Test
+    fun resizingTiltedPartKeepsTheOtherSideInPlace() {
+        val start = Box(100, 40, 40, 20)
+        // Bij 45 graden wijst de rechterzijde schuin naar beneden.
+        val b = PartGeometry.resize(start, 1, 0, 14, 14, 250, 122, proportional = true, angle = 45).box
+        assertEquals(60, b.w)
+        assertEquals(20, b.h)
+        fun left(box: Box) = PartGeometry.rotate(-box.w / 2f, 0f, 45)
+            .let { (x, y) -> box.x + box.w / 2f + x to box.y + box.h / 2f + y }
+        assertEquals(left(start).first, left(b).first, 1f)
+        assertEquals(left(start).second, left(b).second, 1f)
+    }
+
+    @Test
+    fun touchFollowsTheAngle() {
+        val bar = Part(1, Part.RECTANGLE, Box(50, 45, 100, 10), fill = Part.RED, angle = 45)
+        assertTrue(PartGeometry.hits(bar, null, 125f, 75f, 1f))
+        assertFalse(PartGeometry.hits(bar, null, 140f, 50f, 1f))
+    }
+
+    @Test
+    fun stippleKeepsTagColorsAndMixesOthers() {
+        fun mixed(color: Int) = IntArray(64 * 64) { color }.also { PixelMapper.stipple(it, 64) }
+        for (c in intArrayOf(PixelMapper.WHITE, PixelMapper.BLACK, PixelMapper.RED)) {
+            assertEquals(setOf(c), mixed(c).toSet())
+        }
+        val gray = mixed(0xFF808080.toInt())
+        assertEquals(0.5, gray.count { it == PixelMapper.WHITE } / 4096.0, 0.03)
+        assertFalse(PixelMapper.RED in gray)
+        val pink = mixed(0xFFFF8080.toInt())
+        assertEquals(setOf(PixelMapper.WHITE, PixelMapper.RED), pink.toSet())
+    }
+
+    @Test
+    fun everyPatternGivesOnlyTagColors() {
+        val allowed = setOf(PixelMapper.WHITE, PixelMapper.BLACK, PixelMapper.RED)
+        for (pattern in PixelMapper.NO_PATTERN..PixelMapper.DOTS) for (red in listOf(true, false)) {
+            val pixels = IntArray(4096) { 0xFF000000.toInt() or it * 4099 }
+            PixelMapper.quantize(pixels, 64, pattern, red)
+            assertTrue(allowed.containsAll(pixels.toSet()))
+            if (!red) assertFalse(PixelMapper.RED in pixels)
+        }
     }
 }

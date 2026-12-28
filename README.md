@@ -15,7 +15,7 @@ Heb je meer tags? Voeg ze allemaal toe en vink aan welke hetzelfde ontwerp krijg
 
 ## Liever een app?
 
-Voor Android 10 en nieuwer is er ook een app, met dezelfde functies.
+Voor Android 10 en nieuwer is er ook een app. Die kan hetzelfde als de website, en heeft in het menu een **Advanced mode** met onder andere QR-codes, vrij draaien, tekenen, eigen kleuren en een lampje dat je met codeblokjes programmeert.
 
 1. Download [ESL-Schrijver.apk](https://github.com/HaoMin2010/esl-schrijver/releases/latest/download/ESL-Schrijver.apk) op je telefoon en open het bestand.
 2. Android vraagt of je apps uit deze bron wilt toestaan. Dat is normaal bij een app die niet uit de Play Store komt.
@@ -36,7 +36,7 @@ Je ontwerpen en foto's blijven op je eigen apparaat. De website en de app sturen
 
 ## Voor ontwikkelaars
 
-De website is gewone HTML, CSS en JavaScript, zonder bouwstap of libraries.
+De website is gewone HTML, CSS en JavaScript, zonder bouwstap of libraries. De app gebruikt ZXing voor de codes en Material Icons voor de stickers.
 
 | Bestand | Inhoud |
 |---|---|

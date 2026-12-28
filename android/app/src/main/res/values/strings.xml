@@ -150,6 +150,31 @@
         <item>Lijn</item>
         <item>Driehoek</item>
         <item>Tekstvak</item>
+        <item>Ster</item>
+        <item>Hart</item>
+        <item>Pijl</item>
+        <item>Tekstballon</item>
+        <item>Zeshoek</item>
+        <item>Afbeelding</item>
+        <item>Sticker</item>
+        <item>Code</item>
+        <item>Tekening</item>
+    </string-array>
+    <string-array name="stickers">
+        <item>Smiley</item>
+        <item>Koffiekop</item>
+        <item>Huis</item>
+        <item>Wifi</item>
+        <item>Winkelwagen</item>
+        <item>Telefoon</item>
+        <item>Vinkje</item>
+        <item>Kruisje</item>
+        <item>Waarschuwing</item>
+        <item>Bliksem</item>
+        <item>Muzieknoot</item>
+        <item>Slotje</item>
+        <item>Persoon</item>
+        <item>Maan</item>
     </string-array>
     <string name="text_label">Tekst: %1$s</string>
     <string name="drag_layer">Versleep om de volgorde te wijzigen</string>
@@ -166,4 +191,146 @@
     <string name="width_name">Breedte</string>
     <string name="height">Hoogte: %1$d</string>
     <string name="height_name">Hoogte</string>
+
+    <string name="advanced">Advanced mode</string>
+    <string name="advanced_on">Advanced mode staat aan</string>
+    <string name="advanced_off">Advanced mode staat uit. Je ontwerp blijft hetzelfde.</string>
+    <string name="parts_help_advanced">Tik op een onderdeel om het te kiezen. Sleep om te verplaatsen en draai met twee vingers. Een hoek maakt het groter of kleiner, een zijkant breder of hoger.</string>
+    <string name="add_picture">Afbeelding toevoegen</string>
+    <string name="add_sticker">Sticker toevoegen</string>
+    <string name="own">Eigen</string>
+    <string name="own_color">Eigen kleur</string>
+    <string name="choose">Kiezen</string>
+    <string name="color_picked">Gekozen</string>
+    <string name="color_on_tag">Op de tag</string>
+    <string name="color_help">De tag heeft alleen zwart, wit en rood. Andere kleuren worden nagebootst met stippen; blauw en groen worden grijs.</string>
+    <string name="hue">Kleur</string>
+    <string name="saturation">Felheid</string>
+    <string name="brightness">Helderheid</string>
+    <string name="brightness_value">Helderheid: %1$d</string>
+    <string name="contrast_name">Contrast</string>
+    <string name="contrast_value">Contrast: %1$d</string>
+    <string name="angle_name">Draaiing in graden</string>
+    <string name="angle_value">Draaiing: %1$d°</string>
+    <string name="fill_screen">Scherm vullen</string>
+    <string name="mask">Uitsnede: %1$s</string>
+    <string name="pattern">Stippenpatroon</string>
+    <string name="pattern_fine">Fijn</string>
+    <string name="pattern_grid">Raster</string>
+    <string name="pattern_dots">Krant</string>
+    <string name="mirror">Spiegelen</string>
+    <string name="invert">Kleuren omkeren</string>
+
+    <string name="led_program">Lampje programmeren</string>
+    <string name="led_program_open">Zelf programmeren met blokjes</string>
+    <string name="led_program_help">Tik op Blokje toevoegen, of begin met een kant-en-klaar effect. Sleep blokjes in de goede volgorde. Alles tussen Herhaal en Einde herhaal wordt herhaald.</string>
+    <string name="led_preview">Voorbeeld van het lampje</string>
+    <string name="add_block">Blokje toevoegen</string>
+    <string name="effects">Effecten</string>
+    <string name="led_loop">Blijven herhalen tot je stopt</string>
+    <string name="led_walk">Looplicht: van tag naar tag</string>
+    <string name="led_play">Afspelen</string>
+    <string name="status_led_program">Programma speelt</string>
+    <string name="status_led_done">Lampje klaar</string>
+    <string name="block_color">Kleur aan</string>
+    <string name="block_color_value">Kleur aan: %1$s</string>
+    <string name="block_off">Uit</string>
+    <string name="block_wait">Wacht</string>
+    <string name="block_wait_value">Wacht %1$.2f seconden</string>
+    <string name="block_repeat">Herhaal</string>
+    <string name="block_repeat_value">Herhaal %1$d keer</string>
+    <string name="block_end">Einde herhaal</string>
+    <string name="block_morse">Morsecode</string>
+    <string name="block_morse_value">Morse: %1$s (%2$s)</string>
+    <string name="block_rhythm">Ritme tikken</string>
+    <string name="block_deleted">Blokje verwijderd</string>
+    <string name="delete_block">%1$s verwijderen</string>
+    <string name="color_value">Kleur: %1$s</string>
+    <string name="amount">Aantal</string>
+    <string name="morse_hint">Woord, letters en cijfers</string>
+    <string name="rhythm_help">Tik je ritme op de knop. Houd langer vast voor langer licht. Een stap duurt minstens een kwart seconde.</string>
+    <string name="tap_here">Tik hier</string>
+    <string name="next">Verder</string>
+    <plurals name="taps">
+        <item quantity="one">%1$d tik</item>
+        <item quantity="other">%1$d tikken</item>
+    </plurals>
+    <string name="save_program">Programma opslaan</string>
+    <string name="open_program">Programma openen</string>
+    <string name="new_program">Nieuw programma</string>
+    <string name="delete_program">Programma verwijderen</string>
+    <string name="no_programs">Je hebt nog geen programma opgeslagen.</string>
+    <string name="program_saved">Programma opgeslagen</string>
+    <string name="program_replaced">Vorige blokjes vervangen</string>
+    <string name="replace">Vervangen</string>
+    <string name="replace_title">Naam bestaat al</string>
+    <string name="replace_text">Het opgeslagen programma \"%1$s\" vervangen?</string>
+    <string-array name="led_colors">
+        <item>Rood</item>
+        <item>Groen</item>
+        <item>Geel</item>
+        <item>Blauw</item>
+        <item>Paars</item>
+        <item>Turquoise</item>
+        <item>Wit</item>
+        <item>Willekeurig</item>
+    </string-array>
+    <string-array name="led_effects">
+        <item>Disco</item>
+        <item>Hartslag</item>
+        <item>Zwaailicht</item>
+        <item>Regenboog</item>
+    </string-array>
+
+    <string name="add_code">Code toevoegen</string>
+    <string name="draw">Tekenen</string>
+    <string name="draw_help">Teken met je vinger in het voorbeeld hierboven.</string>
+    <string name="pen_width">Dikte van de lijn: %1$d</string>
+    <string name="draw_undo">Lijn terug</string>
+    <string name="done">Klaar</string>
+    <string name="grid">Raster: onderdelen klikken vast</string>
+    <string name="place">Precies plaatsen</string>
+    <string name="place_title">Plaats, maat en hoek</string>
+    <string name="place_x">Afstand van links, in pixels</string>
+    <string name="place_y">Afstand van boven, in pixels</string>
+    <string name="group">Groep</string>
+    <string name="group_title">Welke onderdelen horen bij elkaar?</string>
+    <string name="layer_group">groep %1$d</string>
+    <string name="layer_locked">vast</string>
+    <string name="lock">Vastzetten</string>
+    <string name="code_hint">Inhoud van de code</string>
+    <string name="code_empty">Typ hierboven een link, tekst of nummer.</string>
+    <string name="code_invalid">Deze inhoud past niet in de code. Gebruik minder of andere tekens.</string>
+    <string name="code_ean">Een EAN-13-code heeft 12 of 13 cijfers. Bij 13 cijfers moet het laatste controlecijfer kloppen.</string>
+    <string name="code_small">Te klein om goed te scannen. Maak de code groter of de inhoud korter.</string>
+    <string name="code_tilted">Een schuine code is lastiger te scannen. Draai hem liever per kwartslag.</string>
+    <string name="wifi_title">QR-code voor wifi</string>
+    <string name="wifi_name">Naam van het netwerk</string>
+    <string name="wifi_password">Wachtwoord, leeg als er geen is</string>
+    <string name="insert_date">Datum of tijd invoegen</string>
+    <string name="text_effect">Effect</string>
+    <string name="shadow">Schaduw</string>
+    <string name="arc_name">Boog</string>
+    <string name="arc_value">Boog: %1$d graden</string>
+    <string name="share_file">Delen als bestand</string>
+    <string name="share_picture">Delen als plaatje</string>
+    <string name="import_design">Bestand openen</string>
+    <string name="error_import">Dit bestand is geen geldig ontwerp.</string>
+    <string name="error_share">Delen is niet gelukt.</string>
+    <string-array name="code_choices">
+        <item>QR-code</item>
+        <item>QR-code voor wifi</item>
+        <item>Streepjescode</item>
+        <item>Streepjescode EAN-13</item>
+    </string-array>
+    <string-array name="code_kinds">
+        <item>QR-code</item>
+        <item>Streepjescode</item>
+        <item>Streepjescode EAN-13</item>
+    </string-array>
+    <string-array name="date_choices">
+        <item>Datum van versturen</item>
+        <item>Tijd van versturen</item>
+        <item>Dag van de week</item>
+    </string-array>
 </resources>

@@ -6,7 +6,7 @@ import org.json.JSONObject
 data class Design(
     val id: String? = null,
     val name: String = "",
-    /** Vormen en tekstvakken, achterste eerst. */
+    /** Alle onderdelen, achterste eerst. */
     val parts: List<Part> = emptyList(),
     /** Kwartslagen met de klok mee; 0 is liggend. */
     val rotation: Int = 0,
@@ -21,11 +21,19 @@ data class Design(
     val width get() = if (rotation % 2 == 0) LONG_SIDE else SHORT_SIDE
     val height get() = if (rotation % 2 == 0) SHORT_SIDE else LONG_SIDE
 
+    val pictures get() = parts.filter { it.isPicture }.map { it.picture }.toSet()
+
     fun toJson(): String = JSONObject()
         .put("name", name).put("parts", JSONArray(parts.map(::partToJson)))
         .put("rotation", rotation).put("dither", dither).put("photoRed", photoRed)
         .put("zoom", zoom.toDouble()).put("offsetX", offsetX.toDouble()).put("offsetY", offsetY.toDouble())
         .toString()
+
+    /** Het onderdeel met de rest van zijn groep, van achter naar voren. */
+    fun members(id: Int): List<Part> {
+        val part = parts.find { it.id == id } ?: return emptyList()
+        return if (part.group == 0) listOf(part) else parts.filter { it.group == part.group }
+    }
 
     companion object {
         const val LONG_SIDE = 250
@@ -33,21 +41,25 @@ data class Design(
 
         /** Rand rond de tekst in ontwerpen van voor de tekstvakken. */
         private const val OLD_MARGIN = 4
+        private const val FAR = 5_000
+
+        /** Een sleutel wordt een bestandsnaam. */
+        val PICTURE_KEY = Regex("[A-Za-z0-9-]{1,64}")
 
         fun fromJson(id: String, json: String): Design {
             val o = JSONObject(json)
             val d = Design(
                 id = id,
                 name = o.optString("name"),
-                rotation = o.optInt("rotation"),
+                rotation = o.optInt("rotation").mod(4),
                 dither = o.optBoolean("dither", true),
                 photoRed = o.optBoolean("photoRed", true),
-                zoom = o.optDouble("zoom", 1.0).toFloat(),
+                zoom = o.optDouble("zoom", 1.0).toFloat().coerceIn(0.2f, 10f),
                 offsetX = o.optDouble("offsetX", 0.0).toFloat(),
                 offsetY = o.optDouble("offsetY", 0.0).toFloat(),
             )
             val parts = o.optJSONArray("parts") ?: return d.copy(parts = oldText(o, d))
-            return d.copy(parts = List(parts.length()) { partFromJson(parts.getJSONObject(it)) })
+            return d.copy(parts = List(parts.length()) { partFromJson(parts.getJSONObject(it)) }.filterNotNull())
         }
 
         /** Een ontwerp van een eerdere versie had een vaste tekst; die wordt een tekstvak. */
@@ -64,30 +76,60 @@ data class Design(
             .put("text", p.text).put("textSize", p.textSize).put("textColor", p.textColor)
             .put("bold", p.bold).put("font", p.font)
             .put("horizontal", p.horizontal).put("vertical", p.vertical)
+            .put("angle", p.angle).put("picture", p.picture).put("sticker", p.sticker)
+            .put("pattern", p.look.pattern).put("red", p.look.red)
+            .put("brightness", p.look.brightness).put("contrast", p.look.contrast)
+            .put("mirror", p.look.mirror).put("invert", p.look.invert).put("mask", p.look.mask)
+            .put("code", p.code).put("effect", p.effect).put("effectColor", p.effectColor).put("arc", p.arc)
+            .put("lines", p.lines).put("locked", p.locked).put("group", p.group)
 
-        private fun partFromJson(o: JSONObject): Part {
+        /** Een ontwerp kan van iemand anders komen; vreemde waarden worden daarom begrensd. */
+        private fun partFromJson(o: JSONObject): Part? {
+            val kind = o.getInt("kind")
+            val picture = o.optString("picture")
+            if (kind !in Part.RECTANGLE..Part.DRAWING) return null
+            if (kind == Part.PICTURE && !PICTURE_KEY.matches(picture)) return null
+            val largest = if (kind == Part.PICTURE) Part.MAX_PICTURE else Part.MAX_SIZE
             val box = Box(
-                o.getInt("x"), o.getInt("y"),
-                o.getInt("w").coerceIn(1, Part.MAX_SIZE), o.getInt("h").coerceIn(1, Part.MAX_SIZE),
+                o.getInt("x").coerceIn(-FAR, FAR), o.getInt("y").coerceIn(-FAR, FAR),
+                o.getInt("w").coerceIn(1, largest), o.getInt("h").coerceIn(1, largest),
             )
             return readText(
                 o,
                 Part(
-                    id = o.getInt("id"), kind = o.getInt("kind"), box = box, turn = o.optInt("turn"),
-                    fill = o.optInt("fill", Part.NONE), stroke = o.optInt("stroke", Part.NONE),
-                    strokeWidth = o.optInt("strokeWidth", 3),
+                    id = o.getInt("id"), kind = kind, box = box, turn = o.optInt("turn").mod(4),
+                    fill = o.color("fill", Part.NONE), stroke = o.color("stroke", Part.NONE),
+                    strokeWidth = o.optInt("strokeWidth", 3).coerceIn(1, 60),
+                    angle = o.optInt("angle").mod(360), picture = picture,
+                    sticker = o.optInt("sticker").coerceIn(0, Shapes.stickerCount - 1),
+                    look = Part.Look(
+                        pattern = o.optInt("pattern", PixelMapper.FINE).coerceIn(PixelMapper.NO_PATTERN, PixelMapper.DOTS),
+                        red = o.optBoolean("red", true),
+                        brightness = o.optInt("brightness").coerceIn(-100, 100),
+                        contrast = o.optInt("contrast").coerceIn(-100, 100),
+                        mirror = o.optBoolean("mirror"), invert = o.optBoolean("invert"),
+                        mask = o.optInt("mask", Part.NONE).coerceIn(Part.NONE, Part.HEXAGON),
+                    ),
+                    code = o.optInt("code").coerceIn(Codes.QR, Codes.EAN),
+                    effect = o.optInt("effect").coerceIn(Part.PLAIN, Part.SHADOW),
+                    effectColor = o.color("effectColor", Part.RED),
+                    arc = o.optInt("arc").coerceIn(-Part.MAX_ARC, Part.MAX_ARC),
+                    lines = o.optString("lines"), locked = o.optBoolean("locked"), group = o.optInt("group"),
                 ),
             )
         }
 
         private fun readText(o: JSONObject, p: Part) = p.copy(
             text = o.optString("text"),
-            textSize = o.optInt("textSize", p.textSize),
-            textColor = o.optInt("textColor", p.textColor),
+            textSize = o.optInt("textSize", p.textSize).coerceIn(1, 250),
+            textColor = o.color("textColor", p.textColor),
             bold = o.optBoolean("bold", p.bold),
-            font = o.optInt("font", p.font),
-            horizontal = o.optInt("horizontal", p.horizontal),
-            vertical = o.optInt("vertical", p.vertical),
+            font = o.optInt("font", p.font).coerceIn(0, 2),
+            horizontal = o.optInt("horizontal", p.horizontal).coerceIn(0, 2),
+            vertical = o.optInt("vertical", p.vertical).coerceIn(0, 2),
         )
+
+        private fun JSONObject.color(key: String, default: Int) =
+            optInt(key, default).coerceIn(Part.NONE, Part.CUSTOM + 0xFFFFFF)
     }
 }
