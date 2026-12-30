@@ -12,6 +12,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import com.example.eslschrijver.R
+import com.example.eslschrijver.design.Format
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -24,16 +25,21 @@ class TagUnreachableException(message: String) : TagException(message)
 
 /** Eén verbinding met een tag. Alle stappen wachten op het antwoord van Android of de tag. */
 @SuppressLint("MissingPermission")
-class TagSession(private val context: Context, private val device: BluetoothDevice) {
+class TagSession(
+    private val context: Context, private val device: BluetoothDevice, private val format: Format,
+) {
 
-    private enum class Step { CONNECTED, MTU, SERVICES, NOTIFY, WRITTEN }
+    private enum class Step { CONNECTED, MTU, SERVICES, NOTIFY, WRITTEN, READ }
 
-    private data class Event(val step: Step, val ok: Boolean, val value: Int = 0)
+    private class Event(val step: Step, val ok: Boolean, val value: Int = 0, val data: ByteArray? = null)
 
     private val events = Channel<Event>(Channel.UNLIMITED)
     private val messages = Channel<ByteArray>(Channel.UNLIMITED)
     private var gatt: BluetoothGatt? = null
     private var characteristic: BluetoothGattCharacteristic? = null
+
+    /** Alleen de grote tag heeft een apart kanaal voor het beeld. */
+    private var dataChannel: BluetoothGattCharacteristic? = null
 
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
@@ -65,6 +71,18 @@ class TagSession(private val context: Context, private val device: BluetoothDevi
 
         @Deprecated("Alleen gebruikt op Android 12 en ouder")
         @Suppress("DEPRECATION")
+        override fun onCharacteristicRead(g: BluetoothGatt, c: BluetoothGattCharacteristic, status: Int) {
+            events.trySend(Event(Step.READ, status == BluetoothGatt.GATT_SUCCESS, data = c.value?.copyOf()))
+        }
+
+        override fun onCharacteristicRead(
+            g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray, status: Int,
+        ) {
+            events.trySend(Event(Step.READ, status == BluetoothGatt.GATT_SUCCESS, data = value))
+        }
+
+        @Deprecated("Alleen gebruikt op Android 12 en ouder")
+        @Suppress("DEPRECATION")
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
             c.value?.let { messages.trySend(it.copyOf()) }
         }
@@ -85,9 +103,11 @@ class TagSession(private val context: Context, private val device: BluetoothDevi
         }
         check(g.requestMtu(247), R.string.error_connect)
         val mtu = await(Step.MTU, 10_000, R.string.error_connect)
-        check(mtu.value >= EslProtocol.MIN_MTU, R.string.error_connect)
+        // De grote tag werkt met kleine pakketten die altijd passen.
+        check(format == Format.LARGE || mtu.value >= EslProtocol.MIN_MTU, R.string.error_connect)
         check(g.discoverServices(), R.string.error_connect)
         await(Step.SERVICES, 15_000, R.string.error_connect)
+        if (format == Format.LARGE) return openLarge(g)
         val c = g.getService(CHANNEL)?.getCharacteristic(CHANNEL) ?: fail(R.string.error_not_supported)
         val d = c.getDescriptor(NOTIFY_SETTING) ?: fail(R.string.error_not_supported)
         check(g.setCharacteristicNotification(c, true), R.string.error_connect)
@@ -98,14 +118,62 @@ class TagSession(private val context: Context, private val device: BluetoothDevi
         delay(500)
     }
 
+    /** De grote tag wordt gelezen in plaats van dat hij zelf berichten stuurt. */
+    private suspend fun openLarge(g: BluetoothGatt) {
+        val service = g.getService(LARGE_SERVICE) ?: fail(R.string.error_not_supported)
+        characteristic = service.getCharacteristic(LARGE_COMMAND) ?: fail(R.string.error_not_supported)
+        dataChannel = service.getCharacteristic(LARGE_DATA) ?: fail(R.string.error_not_supported)
+        delay(500)
+        hurry()
+    }
+
+    /** Vraagt korte pauzes tussen de berichten. De tag vraagt zelf steeds om lange, om stroom te sparen. */
+    fun hurry() {
+        gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
+    }
+
     suspend fun write(data: ByteArray) {
+        log("naar tag", data)
+        send(characteristic, data, confirmed = false)
+    }
+
+    /** Wacht tot de tag de opdracht heeft uitgevoerd. */
+    suspend fun command(data: ByteArray) {
+        log("naar tag", data)
+        send(characteristic, data, confirmed = true)
+    }
+
+    suspend fun sendBlock(data: ByteArray, confirmed: Boolean) = send(dataChannel, data, confirmed)
+
+    suspend fun readStatus() = read(characteristic)
+
+    suspend fun readReceived() = read(dataChannel)
+
+    /** Modelnaam van de tag, of leeg als hij die niet heeft. */
+    suspend fun readModel(): String {
+        val c = gatt?.getService(INFO_SERVICE)?.getCharacteristic(INFO_MODEL) ?: return ""
+        return String(read(c))
+    }
+
+    private suspend fun send(c: BluetoothGattCharacteristic?, data: ByteArray, confirmed: Boolean) {
         val g = gatt ?: fail(R.string.error_connection_lost)
-        val c = characteristic ?: fail(R.string.error_connection_lost)
+        if (c == null) fail(R.string.error_connection_lost)
         repeat(5) {
-            if (writeCharacteristic(g, c, data)) {
-                log("naar tag", data)
-                await(Step.WRITTEN, 5_000, R.string.error_no_answer)
+            if (writeCharacteristic(g, c, data, confirmed)) {
+                await(Step.WRITTEN, if (confirmed) 10_000 else 5_000, R.string.error_no_answer)
                 return
+            }
+            delay(100)
+        }
+        fail(R.string.error_no_answer)
+    }
+
+    private suspend fun read(c: BluetoothGattCharacteristic?): ByteArray {
+        val g = gatt ?: fail(R.string.error_connection_lost)
+        if (c == null) fail(R.string.error_connection_lost)
+        repeat(5) {
+            if (g.readCharacteristic(c)) {
+                return await(Step.READ, 10_000, R.string.error_no_answer).data ?: fail(R.string.error_no_answer)
             }
             delay(100)
         }
@@ -124,6 +192,7 @@ class TagSession(private val context: Context, private val device: BluetoothDevi
         }
         gatt = null
         characteristic = null
+        dataChannel = null
     }
 
     private suspend fun await(step: Step, timeoutMs: Long, error: Int): Event {
@@ -158,8 +227,11 @@ class TagSession(private val context: Context, private val device: BluetoothDevi
     }
 
     @Suppress("DEPRECATION")
-    private fun writeCharacteristic(g: BluetoothGatt, c: BluetoothGattCharacteristic, data: ByteArray): Boolean {
-        val type = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+    private fun writeCharacteristic(
+        g: BluetoothGatt, c: BluetoothGattCharacteristic, data: ByteArray, confirmed: Boolean,
+    ): Boolean {
+        val type = if (confirmed) BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        else BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             return g.writeCharacteristic(c, data, type) == BluetoothStatusCodes.SUCCESS
         }
@@ -170,6 +242,11 @@ class TagSession(private val context: Context, private val device: BluetoothDevi
 
     private companion object {
         val CHANNEL: UUID = UUID.fromString("00001337-0000-1000-8000-00805f9b34fb")
+        val LARGE_SERVICE: UUID = UUID.fromString("00001314-0000-1000-8000-00805f9b34fb")
+        val LARGE_COMMAND: UUID = UUID.fromString("00001315-0000-1000-8000-00805f9b34fb")
+        val LARGE_DATA: UUID = UUID.fromString("00001316-0000-1000-8000-00805f9b34fb")
+        val INFO_SERVICE: UUID = UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb")
+        val INFO_MODEL: UUID = UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb")
         val NOTIFY_SETTING: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }
 }

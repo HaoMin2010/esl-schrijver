@@ -2,10 +2,14 @@ package com.example.eslschrijver.design
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 data class Design(
     val id: String? = null,
     val name: String = "",
+    val format: Format = Format.SMALL,
     /** Alle onderdelen, achterste eerst. */
     val parts: List<Part> = emptyList(),
     /** Kwartslagen met de klok mee; 0 is liggend. */
@@ -18,16 +22,42 @@ data class Design(
     val offsetX: Float = 0f,
     val offsetY: Float = 0f,
 ) {
-    val width get() = if (rotation % 2 == 0) LONG_SIDE else SHORT_SIDE
-    val height get() = if (rotation % 2 == 0) SHORT_SIDE else LONG_SIDE
+    val width get() = if (rotation % 2 == 0) format.longSide else format.shortSide
+    val height get() = if (rotation % 2 == 0) format.shortSide else format.longSide
 
     val pictures get() = parts.filter { it.isPicture }.map { it.picture }.toSet()
 
     fun toJson(): String = JSONObject()
-        .put("name", name).put("parts", JSONArray(parts.map(::partToJson)))
+        .put("name", name).put("format", format.toString()).put("parts", JSONArray(parts.map(::partToJson)))
         .put("rotation", rotation).put("dither", dither).put("photoRed", photoRed)
         .put("zoom", zoom.toDouble()).put("offsetX", offsetX.toDouble()).put("offsetY", offsetY.toDouble())
         .toString()
+
+    /** Het gebied dat dit ontwerp inneemt op een tag van formaat [target], met zijn eigen verhouding. */
+    fun areaOn(target: Format): Box {
+        val next = copy(format = target)
+        val factor = factorTo(next)
+        val w = (width * factor).roundToInt()
+        val h = (height * factor).roundToInt()
+        return Box((next.width - w) / 2, (next.height - h) / 2, w, h)
+    }
+
+    private fun factorTo(next: Design) = min(next.width / width.toFloat(), next.height / height.toFloat())
+
+    /** Maakt het hele ontwerp passend voor een ander formaat. De maat van de foto is nodig om die mee te schalen. */
+    fun convert(target: Format, photoWidth: Int = 1, photoHeight: Int = 1): Design {
+        if (target == format) return this
+        val next = copy(format = target)
+        val factor = factorTo(next)
+        val area = areaOn(target)
+        fun cover(d: Design) = max(d.width / photoWidth.toFloat(), d.height / photoHeight.toFloat())
+        return next.copy(
+            parts = parts.map { PartGeometry.scale(it, factor, area.x, area.y) },
+            zoom = zoom * factor * cover(this) / cover(next),
+            offsetX = offsetX * width * factor / next.width,
+            offsetY = offsetY * height * factor / next.height,
+        )
+    }
 
     /** Het onderdeel met de rest van zijn groep, van achter naar voren. */
     fun members(id: Int): List<Part> {
@@ -36,8 +66,8 @@ data class Design(
     }
 
     companion object {
-        const val LONG_SIDE = 250
-        const val SHORT_SIDE = 122
+        const val MIN_ZOOM = 0.2f
+        const val MAX_ZOOM = 10f
 
         /** Rand rond de tekst in ontwerpen van voor de tekstvakken. */
         private const val OLD_MARGIN = 4
@@ -51,10 +81,11 @@ data class Design(
             val d = Design(
                 id = id,
                 name = o.optString("name"),
+                format = Format.of(o.optString("format")),
                 rotation = o.optInt("rotation").mod(4),
                 dither = o.optBoolean("dither", true),
                 photoRed = o.optBoolean("photoRed", true),
-                zoom = o.optDouble("zoom", 1.0).toFloat().coerceIn(0.2f, 10f),
+                zoom = o.optDouble("zoom", 1.0).toFloat().coerceIn(MIN_ZOOM, MAX_ZOOM),
                 offsetX = o.optDouble("offsetX", 0.0).toFloat(),
                 offsetY = o.optDouble("offsetY", 0.0).toFloat(),
             )
@@ -99,7 +130,7 @@ data class Design(
                 Part(
                     id = o.getInt("id"), kind = kind, box = box, turn = o.optInt("turn").mod(4),
                     fill = o.color("fill", Part.NONE), stroke = o.color("stroke", Part.NONE),
-                    strokeWidth = o.optInt("strokeWidth", 3).coerceIn(1, 60),
+                    strokeWidth = o.optInt("strokeWidth", 3).coerceIn(1, Part.MAX_STROKE),
                     angle = o.optInt("angle").mod(360), picture = picture,
                     sticker = o.optInt("sticker").coerceIn(0, Shapes.stickerCount - 1),
                     look = Part.Look(
@@ -121,7 +152,7 @@ data class Design(
 
         private fun readText(o: JSONObject, p: Part) = p.copy(
             text = o.optString("text"),
-            textSize = o.optInt("textSize", p.textSize).coerceIn(1, 250),
+            textSize = o.optInt("textSize", p.textSize).coerceIn(1, Part.MAX_SIZE),
             textColor = o.color("textColor", p.textColor),
             bold = o.optBoolean("bold", p.bold),
             font = o.optInt("font", p.font).coerceIn(0, 2),

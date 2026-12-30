@@ -1,7 +1,9 @@
 // De gekoppelde tags en de voortgang van een opdracht. Geen browserfuncties, dus los te testen.
-// Een tag is { code, name, selected }: code is de ATC_-naam, name de eigen naam of leeg.
+// Een tag is { code, name, selected }: code is de naam die hij uitzendt, name de eigen naam of leeg.
+import { NAME_PREFIX } from './large.js?v=1.3';
 
 export const labelOf = (tag) => tag.name || tag.code;
+export const tagFormat = (tag) => (tag.code.startsWith(NAME_PREFIX) ? 'groot' : 'klein');
 
 /** Leest de opgeslagen lijst. Eerder onthield de website één tag, alleen als naam. */
 export function parseTags(stored, single) {

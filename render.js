@@ -1,6 +1,9 @@
 // Tekent een ontwerp precies zoals de tag het toont: alleen zwart, wit en rood.
 import { encodeImage, WHITE, BLACK } from './protocol.js';
-import { KIND, NONE, TAG_COLORS, heightOf, isText, quantize, toTag, widthOf } from './design.js';
+import * as Large from './large.js?v=1.3';
+import {
+  KIND, NONE, TAG_COLORS, areaOn, convert, formatOf, heightOf, isText, quantize, toLargeTag, toTag, widthOf,
+} from './design.js?v=1.3';
 
 const FONTS = ['Roboto, Arial, Helvetica, sans-serif', '"Noto Serif", Georgia, "Times New Roman", serif', '"Roboto Mono", Consolas, Menlo, monospace'];
 
@@ -36,9 +39,24 @@ export function render(design, photo) {
   return { pixels, width, height, ink, overflow };
 }
 
-export function encode(design, photo) {
-  const { pixels, width, height } = render(design, photo);
-  return encodeImage(toTag(pixels, width, height, design.rotation));
+/** Het beeld voor een tag van dit formaat; een ontwerp voor een ander formaat krijgt witte randen. */
+export function renderFor(format, design, photo) {
+  const result = render(convert(design, format, photo), photo);
+  if (format === formatOf(design)) return result;
+  const area = areaOn(design, format);
+  for (let i = 0; i < result.pixels.length; i++) {
+    const x = (i % result.width) - area.x;
+    const y = Math.floor(i / result.width) - area.y;
+    if (x < 0 || y < 0 || x >= area.w || y >= area.h) result.pixels[i] = WHITE;
+  }
+  return result;
+}
+
+export function encode(format, design, photo) {
+  const { pixels, width, height } = renderFor(format, design, photo);
+  return format === 'groot'
+    ? Large.encodeImage(toLargeTag(pixels, width, height, design.rotation))
+    : encodeImage(toTag(pixels, width, height, design.rotation));
 }
 
 /** Tekent eerst een masker en neemt dat zonder grijze randen over; grijs bestaat niet op de tag. */

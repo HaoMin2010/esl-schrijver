@@ -47,7 +47,8 @@ data class Part(
     /** Totale draaiing met de klok mee, 0 tot en met 359. */
     val degrees get() = (turn * 90 + angle) % 360
 
-    val maxSize get() = if (isPicture) MAX_PICTURE else MAX_SIZE
+    /** Grootste maat op een scherm van [width] bij [height]. */
+    fun maxSize(width: Int, height: Int) = if (isPicture) MAX_PICTURE else maxOf(width, height)
 
     /** Hoe een afbeelding wordt omgezet naar de kleuren van de tag. */
     data class Look(
@@ -93,6 +94,8 @@ data class Part(
         const val CUSTOM = 0x1000000
         const val MAX_PICTURE = 2500
 
-        const val MAX_SIZE = Design.LONG_SIDE
+        /** De lange kant van het grootste scherm. */
+        const val MAX_SIZE = 400
+        const val MAX_STROKE = 60
     }
 }

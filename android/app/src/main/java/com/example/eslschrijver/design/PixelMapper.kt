@@ -1,6 +1,7 @@
 package com.example.eslschrijver.design
 
 import com.example.eslschrijver.ble.EslProtocol
+import com.example.eslschrijver.ble.LargeProtocol
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -86,6 +87,28 @@ object PixelMapper {
                 else -> { tagX = x; tagY = y }
             }
             out[tagY * EslProtocol.WIDTH + tagX] = color
+        }
+        return out
+    }
+
+    /** Hetzelfde voor de grote tag: 400 breed, 300 hoog, zonder draaiing gelijk aan het ontwerp. */
+    fun toLargeTag(pixels: IntArray, width: Int, height: Int, rotation: Int): ByteArray {
+        val out = ByteArray(LargeProtocol.WIDTH * LargeProtocol.HEIGHT)
+        for (y in 0 until height) for (x in 0 until width) {
+            val color = when (pixels[y * width + x]) {
+                BLACK -> EslProtocol.BLACK
+                RED -> EslProtocol.RED
+                else -> continue
+            }
+            val tagX: Int
+            val tagY: Int
+            when (rotation.mod(4)) {
+                0 -> { tagX = x; tagY = y }
+                1 -> { tagX = height - 1 - y; tagY = x }
+                2 -> { tagX = width - 1 - x; tagY = height - 1 - y }
+                else -> { tagX = y; tagY = width - 1 - x }
+            }
+            out[tagY * LargeProtocol.WIDTH + tagX] = color
         }
         return out
     }

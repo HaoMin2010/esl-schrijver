@@ -1,6 +1,6 @@
 // Voorbeeld van de tag met behuizing, en alles wat je daarin kunt slepen.
-import { KIND, clamp, hits, isText, move, resize } from './design.js';
-import { toCanvas } from './render.js';
+import { KIND, clamp, formatOf, hits, isText, move, resize } from './design.js?v=1.3';
+import { toCanvas } from './render.js?v=1.3';
 
 const BARS = Array.from('1211321112311213112123111', Number);
 const BLUE = '#1E88E5';
@@ -37,8 +37,10 @@ export function createPreview(canvas, on) {
 
     const w = bitmap.width;
     const h = bitmap.height;
-    const side = Math.max(w, h) * 0.16;
-    const rim = side * 0.35;
+    // De streepjescode zit alleen op de kleine tag; de rand van de grote is rondom even breed.
+    const barcode = formatOf(view.design) === 'klein';
+    const rim = Math.max(w, h) * 0.056;
+    const side = barcode ? rim / 0.35 : rim;
     const totalW = w + 2 * (w > h ? side : rim);
     const totalH = h + 2 * (w > h ? rim : side);
     pixel = Math.min(width / totalW, height / totalH);
@@ -54,7 +56,7 @@ export function createPreview(canvas, on) {
     ctx.fillStyle = '#A0AAB0';
     const border = 3 * pixel;
     ctx.fillRect(screen.x - border, screen.y - border, screen.w + 2 * border, screen.h + 2 * border);
-    drawBarcode(body, side * pixel);
+    if (barcode) drawBarcode(body, side * pixel);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(bitmap, screen.x, screen.y, screen.w, screen.h);
     drawSelection(body);

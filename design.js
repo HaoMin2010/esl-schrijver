@@ -1,9 +1,16 @@
 // Het ontwerp en al het rekenwerk eromheen. Geen browserfuncties, dus los te testen.
 import { WIDTH, HEIGHT, WHITE, BLACK, RED } from './protocol.js';
+import * as Large from './large.js?v=1.3';
 
-export const LONG_SIDE = 250;
-export const SHORT_SIDE = 122; // de laatste 6 van de 128 kolommen zitten achter de rand
-export const MAX_SIZE = LONG_SIDE;
+/** Van de kleine tag zitten de laatste 6 van de 128 kolommen achter de rand. */
+export const FORMATS = {
+  klein: { long: 250, short: 122, label: 'Klein (250×122)', other: 'groot' },
+  groot: { long: 400, short: 300, label: 'Groot (400×300)', other: 'klein' },
+};
+const MAX_SIZE = FORMATS.groot.long;
+const MAX_STROKE = 60;
+export const MIN_ZOOM = 0.2;
+export const MAX_ZOOM = 10;
 
 export const KIND = { RECTANGLE: 0, ROUNDED: 1, OVAL: 2, LINE: 3, TRIANGLE: 4, TEXT: 5 };
 export const KIND_NAMES = ['Rechthoek', 'Afgeronde rechthoek', 'Cirkel of ovaal', 'Lijn', 'Driehoek', 'Tekstvak'];
@@ -16,23 +23,28 @@ const SNAP = 4;
 const MIN_SIZE = 4;
 const KEEP_VISIBLE = 8;
 
-export const newDesign = () => ({
-  id: null, name: '',
+export const newDesign = (format = 'klein') => ({
+  id: null, name: '', format,
   parts: [], // achterste eerst
   rotation: 0, // kwartslagen met de klok mee; 0 is liggend
   dither: true, photoRed: true,
   zoom: 1, offsetX: 0, offsetY: 0, // 1 = foto vult precies het hele scherm
 });
 
-export const newPart = (id, kind, box) => ({
+export const newPart = (id, kind, box, textSize = 24) => ({
   id, kind, box, turn: 0,
   fill: kind === KIND.TEXT ? NONE : 1, stroke: NONE, strokeWidth: 3,
-  text: '', textSize: 24, textColor: 0, bold: false, font: 0, horizontal: 1, vertical: 1,
+  text: '', textSize, textColor: 0, bold: false, font: 0, horizontal: 1, vertical: 1,
 });
 
 export const isText = (part) => part.kind === KIND.TEXT;
-export const widthOf = (d) => (d.rotation % 2 ? SHORT_SIDE : LONG_SIDE);
-export const heightOf = (d) => (d.rotation % 2 ? LONG_SIDE : SHORT_SIDE);
+/** Ontwerpen van voor de grote tag hebben geen formaat en zijn klein. */
+export const formatOf = (d) => (d.format === 'groot' ? 'groot' : 'klein');
+export const longSide = (d) => FORMATS[formatOf(d)].long;
+export const widthOf = (d) => FORMATS[formatOf(d)][d.rotation % 2 ? 'short' : 'long'];
+export const heightOf = (d) => FORMATS[formatOf(d)][d.rotation % 2 ? 'long' : 'short'];
+/** Nieuwe onderdelen beginnen op de grote tag even groot in verhouding. */
+export const scaled = (d, size) => Math.round((size * longSide(d)) / FORMATS.klein.long);
 
 export const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
 const nearest = (options, value) =>
@@ -57,27 +69,28 @@ function snapPosition(at, size, total) {
 
 /** hx en hy zijn -1, 0 of 1 en wijzen naar de zijde of hoek van de greep. */
 export function resize(start, hx, hy, dx, dy, width, height, proportional) {
-  if (proportional && hx && hy) return { box: scale(start, hx, hy, dx, dy), guideX: null, guideY: null };
-  const h = resizeSide(start.x, start.w, hx, dx, width);
-  const v = resizeSide(start.y, start.h, hy, dy, height);
+  const limit = Math.max(width, height);
+  if (proportional && hx && hy) return { box: scale(start, hx, hy, dx, dy, limit), guideX: null, guideY: null };
+  const h = resizeSide(start.x, start.w, hx, dx, width, limit);
+  const v = resizeSide(start.y, start.h, hy, dy, height, limit);
   return { box: { x: h.at, y: v.at, w: h.size, h: v.size }, guideX: h.guide, guideY: v.guide };
 }
 
-function scale({ x, y, w, h }, hx, hy, dx, dy) {
+function scale({ x, y, w, h }, hx, hy, dx, dy, limit) {
   const smallest = Math.min(1, Math.max(MIN_SIZE / w, MIN_SIZE / h));
-  const largest = Math.max(1, Math.min(MAX_SIZE / w, MAX_SIZE / h));
+  const largest = Math.max(1, Math.min(limit / w, limit / h));
   const factor = clamp(((w + hx * dx) * w + (h + hy * dy) * h) / (w * w + h * h), smallest, largest);
   const newW = Math.max(1, Math.round(w * factor));
   const newH = Math.max(1, Math.round(h * factor));
   return { x: hx < 0 ? x + w - newW : x, y: hy < 0 ? y + h - newH : y, w: newW, h: newH };
 }
 
-function resizeSide(at, size, direction, delta, total) {
+function resizeSide(at, size, direction, delta, total, limit) {
   if (!direction) return { at, size, guide: null };
   const dragged = (direction > 0 ? at + size : at) + delta;
   const target = nearest([{ at: 0 }, { at: total / 2 }, { at: total }], dragged).at;
   const edge = Math.abs(target - dragged) <= SNAP ? target : dragged;
-  const newSize = clamp(direction > 0 ? edge - at : at + size - edge, MIN_SIZE, MAX_SIZE);
+  const newSize = clamp(direction > 0 ? edge - at : at + size - edge, MIN_SIZE, limit);
   const newAt = direction > 0 ? at : at + size - newSize;
   const reached = direction > 0 ? newAt + newSize : newAt;
   return { at: newAt, size: newSize, guide: target === reached ? target : null };
@@ -99,14 +112,55 @@ export const turnPart = (part) => ({
   ...part, box: withSize(part.box, part.box.h, part.box.w), turn: (part.turn + 1) % 4,
 });
 
+/** Het gebied dat een ontwerp inneemt op een tag van een ander formaat, met zijn eigen verhouding. */
+export function areaOn(d, format) {
+  const next = { ...d, format };
+  const factor = Math.min(widthOf(next) / widthOf(d), heightOf(next) / heightOf(d));
+  const w = Math.round(widthOf(d) * factor);
+  const h = Math.round(heightOf(d) * factor);
+  return { x: Math.trunc((widthOf(next) - w) / 2), y: Math.trunc((heightOf(next) - h) / 2), w, h, factor };
+}
+
+/** Maakt het hele ontwerp passend voor een ander formaat; photo is nodig om de foto mee te schalen. */
+export function convert(d, format, photo) {
+  if (format === formatOf(d)) return d;
+  const next = { ...d, format };
+  const { x, y, factor } = areaOn(d, format);
+  const cover = (a) => (photo ? Math.max(widthOf(a) / photo.width, heightOf(a) / photo.height) : 1);
+  return {
+    ...next,
+    parts: d.parts.map((part) => scalePart(part, factor, x, y)),
+    zoom: (d.zoom * factor * cover(d)) / cover(next),
+    offsetX: (d.offsetX * widthOf(d) * factor) / widthOf(next),
+    offsetY: (d.offsetY * heightOf(d) * factor) / heightOf(next),
+  };
+}
+
+function scalePart(part, factor, dx, dy) {
+  const { box: b } = part;
+  const size = (old, limit) => clamp(Math.round(old * factor), 1, limit);
+  const w = size(b.w, MAX_SIZE);
+  const h = size(b.h, MAX_SIZE);
+  return {
+    ...part,
+    box: {
+      x: Math.round(dx + (b.x + b.w / 2) * factor - w / 2), y: Math.round(dy + (b.y + b.h / 2) * factor - h / 2), w, h,
+    },
+    // Naar beneden afgerond, zodat tekst die paste ook blijft passen.
+    textSize: clamp(Math.floor(part.textSize * factor), 1, MAX_SIZE),
+    strokeWidth: size(part.strokeWidth, MAX_STROKE),
+  };
+}
+
 /** Past een onderdeel aan als de tag van liggend naar staand gaat of andersom. */
 export function refit(part, oldW, oldH, newW, newH) {
   const b = part.box;
   let w;
   let h;
   if (isText(part)) {
-    w = refitText(b.w, oldW, newW);
-    h = refitText(b.h, oldH, newH);
+    const limit = Math.max(newW, newH);
+    w = refitText(b.w, oldW, newW, limit);
+    h = refitText(b.h, oldH, newH, limit);
   } else if (part.kind === KIND.LINE) {
     // Een lijn wordt korter, maar niet dunner.
     w = Math.min(b.w, newW);
@@ -125,8 +179,8 @@ export function refit(part, oldW, oldH, newW, newH) {
 }
 
 /** Een tekstvak over (bijna) het hele scherm groeit mee; een kleiner vak houdt zijn maat. */
-const refitText = (size, old, next) =>
-  size >= old * 0.8 ? clamp(Math.round((size * next) / old), 1, MAX_SIZE) : Math.min(size, next);
+const refitText = (size, old, next, limit) =>
+  size >= old * 0.8 ? clamp(Math.round((size * next) / old), 1, limit) : Math.min(size, next);
 
 /**
  * Raakt een vinger dit onderdeel? Bij tekst telt de getekende tekst (ink), bij een open vorm
@@ -155,6 +209,23 @@ export function toTag(pixels, width, height, rotation) {
         [x, y],
       ][rotation];
       out[tagY * WIDTH + tagX] = pixels[y * width + x];
+    }
+  }
+  return out;
+}
+
+/** Hetzelfde voor de grote tag: 400 breed, 300 hoog, zonder draaiing gelijk aan het ontwerp. */
+export function toLargeTag(pixels, width, height, rotation) {
+  const out = new Uint8Array(Large.WIDTH * Large.HEIGHT);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const [tagX, tagY] = [
+        [x, y],
+        [height - 1 - y, x],
+        [width - 1 - x, height - 1 - y],
+        [y, width - 1 - x],
+      ][rotation];
+      out[tagY * Large.WIDTH + tagX] = pixels[y * width + x];
     }
   }
   return out;

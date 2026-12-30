@@ -16,6 +16,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import com.example.eslschrijver.ble.EslProtocol
+import com.example.eslschrijver.ble.LargeProtocol
 import java.time.LocalDateTime
 import kotlin.math.abs
 import kotlin.math.cos
@@ -62,11 +63,28 @@ object DesignRenderer {
         return result
     }
 
-    fun encode(design: Design, photo: Bitmap?, pictures: Map<String, Bitmap>): ByteArray {
-        val bitmap = render(design, photo, pictures).bitmap
-        return EslProtocol.encodeImage(
-            PixelMapper.toTag(bitmap.pixels(), bitmap.width, bitmap.height, design.rotation)
-        )
+    /** De pixels voor een tag van formaat [format]; een ontwerp voor een ander formaat krijgt witte randen. */
+    fun pixelsFor(format: Format, design: Design, photo: Bitmap?, pictures: Map<String, Bitmap>): IntArray {
+        val fitted = design.convert(format, photo?.width ?: 1, photo?.height ?: 1)
+        val pixels = render(fitted, photo, pictures).bitmap.pixels()
+        if (format == design.format) return pixels
+        val area = design.areaOn(format)
+        for (i in pixels.indices) {
+            val x = i % fitted.width - area.x
+            val y = i / fitted.width - area.y
+            if (x !in 0 until area.w || y !in 0 until area.h) pixels[i] = PixelMapper.WHITE
+        }
+        return pixels
+    }
+
+    fun encode(format: Format, design: Design, photo: Bitmap?, pictures: Map<String, Bitmap>): ByteArray {
+        val pixels = pixelsFor(format, design, photo, pictures)
+        val size = design.copy(format = format)
+        return if (format == Format.LARGE) {
+            LargeProtocol.encodeImage(PixelMapper.toLargeTag(pixels, size.width, size.height, design.rotation))
+        } else {
+            EslProtocol.encodeImage(PixelMapper.toTag(pixels, size.width, size.height, design.rotation))
+        }
     }
 
     private fun photoMatrix(design: Design, photo: Bitmap): Matrix {

@@ -9,11 +9,14 @@ import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.SystemClock
 import com.example.eslschrijver.R
+import com.example.eslschrijver.design.Format
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
@@ -83,7 +86,7 @@ class TagManager(private val context: Context, val store: TagStore) {
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 val name = result.scanRecord?.deviceName ?: result.device.name ?: return
-                if (name.startsWith("ATC_", ignoreCase = true)) {
+                if (name.startsWith("ATC_", true) || name.startsWith(LargeProtocol.NAME_PREFIX, true)) {
                     trySend(FoundTag(result.device, name, result.rssi))
                 }
             }
@@ -107,6 +110,10 @@ class TagManager(private val context: Context, val store: TagStore) {
             allDone = R.string.status_all_paired,
         ) { tag, device ->
             withSession(tag, device) { session ->
+                if (tag.format == Format.LARGE) {
+                    if (!session.readModel().startsWith(LargeProtocol.MODEL)) fail(R.string.error_wrong_model)
+                    return@withSession
+                }
                 val answer = ask(session, EslProtocol.CMD_READ_CONFIG, EslProtocol.MSG_CONFIG)
                 val size = EslProtocol.parseDisplaySize(answer) ?: fail(R.string.error_no_answer)
                 if (size != EslProtocol.DisplaySize(EslProtocol.WIDTH, EslProtocol.HEIGHT)) {
@@ -121,13 +128,40 @@ class TagManager(private val context: Context, val store: TagStore) {
         }, devices)
     }
 
-    /** Stuurt hetzelfde beeld naar alle aangevinkte tags. */
-    fun sendImage(image: ByteArray, only: List<KnownTag>? = null): Unit = start(
-        again = { sendImage(image, it) },
+    /**
+     * Stuurt hetzelfde ontwerp naar alle aangevinkte tags. [images] maakt het beeld voor een formaat;
+     * grote tags bewaren het op plek [slot].
+     */
+    fun sendImage(slot: Int, images: (Format) -> ByteArray) {
+        val ready = HashMap<Format, Deferred<ByteArray>>()
+        sendImage(slot, null) { format ->
+            ready.getOrPut(format) { scope.async(Dispatchers.Default) { images(format) } }.await()
+        }
+    }
+
+    private fun sendImage(slot: Int, only: List<KnownTag>?, images: suspend (Format) -> ByteArray): Unit = start(
+        again = { sendImage(slot, it, images) },
         targets = { only ?: store.selected },
         allDone = R.string.status_all_sent,
     ) { tag, device ->
-        withSession(tag, device) { session -> upload(tag, session, image) }
+        val image = images(tag.format)
+        withSession(tag, device) { session ->
+            if (tag.format == Format.LARGE) uploadLarge(tag, session, image, slot) else upload(tag, session, image)
+        }
+    }
+
+    /** Laat op de grote tags een eerder bewaard beeld zien. */
+    fun showSlot(slot: Int, only: List<KnownTag>? = null): Unit = start(
+        again = { showSlot(slot, it) },
+        targets = { only ?: store.selected.filter { it.format == Format.LARGE } },
+        allDone = R.string.status_all_shown,
+    ) { tag, device ->
+        withSession(tag, device) { session ->
+            waitUntilIdle(tag, session)
+            session.command(LargeProtocol.show(slot))
+            waitForRefresh(session)
+        }
+        context.getString(R.string.status_shown, slot)
     }
 
     /** Bedient de lampjes en houdt de verbindingen open totdat iets anders wordt gestart. */
@@ -175,7 +209,7 @@ class TagManager(private val context: Context, val store: TagStore) {
     }
 
     private suspend fun play(
-        session: TagSession, pins: EslProtocol.LedPins, player: LedPlayer, index: Int, epoch: Long,
+        session: TagSession, pins: EslProtocol.LedPins?, player: LedPlayer, index: Int, epoch: Long,
     ) {
         var shown = LedColor.OFF
         var refreshed = SystemClock.elapsedRealtime()
@@ -196,7 +230,7 @@ class TagManager(private val context: Context, val store: TagStore) {
     /** Verbindt, laat [play] het lampje bedienen en verbindt opnieuw als de tag wegvalt. */
     private suspend fun lamp(
         tag: KnownTag, device: BluetoothDevice, text: Int,
-        play: suspend (TagSession, EslProtocol.LedPins) -> Unit,
+        play: suspend (TagSession, EslProtocol.LedPins?) -> Unit,
     ): String {
         var known: BluetoothDevice? = device
         var drops = 0
@@ -222,11 +256,11 @@ class TagManager(private val context: Context, val store: TagStore) {
 
     private suspend fun keepLit(
         tag: KnownTag, session: TagSession, text: Int, onLit: () -> Unit,
-        play: suspend (EslProtocol.LedPins) -> Unit,
+        play: suspend (EslProtocol.LedPins?) -> Unit,
     ) {
         busy(tag, R.string.status_led)
-        val pins = readLedPins(session)
-        for (pin in listOf(pins.red, pins.green, pins.blue)) {
+        val pins = if (tag.format == Format.LARGE) null else readLedPins(session)
+        if (pins == null) session.hurry() else for (pin in listOf(pins.red, pins.green, pins.blue)) {
             command(session, listOf(EslProtocol.configurePin(pin)))
         }
         maybeLit += tag
@@ -257,7 +291,7 @@ class TagManager(private val context: Context, val store: TagStore) {
         ) { tag, device ->
             withSession(tag, device) { session ->
                 busy(tag, R.string.status_led)
-                light(session, readLedPins(session), LedColor.OFF)
+                light(session, if (tag.format == Format.LARGE) null else readLedPins(session), LedColor.OFF)
             }
             maybeLit.removeAll { it.address == tag.address }
             context.getString(R.string.status_led_off)
@@ -269,10 +303,10 @@ class TagManager(private val context: Context, val store: TagStore) {
         return EslProtocol.parseLedPins(pins, config) ?: fail(R.string.error_no_led)
     }
 
-    /** Zet de kleuren uit [only] aan of uit; de andere pinnen blijven zoals ze zijn. */
+    /** Zet de kleuren uit [only] aan of uit. De grote tag heeft geen [pins] en krijgt steeds alle kleuren. */
     private suspend fun light(
-        session: TagSession, pins: EslProtocol.LedPins, color: LedColor, only: LedColor = ALL_LEDS,
-    ) = command(session, buildList {
+        session: TagSession, pins: EslProtocol.LedPins?, color: LedColor, only: LedColor = ALL_LEDS,
+    ) = if (pins == null) session.command(LargeProtocol.led(color)) else command(session, buildList {
         if (only.red) add(EslProtocol.setPin(pins.red, color.red != pins.activeLow))
         if (only.green) add(EslProtocol.setPin(pins.green, color.green != pins.activeLow))
         if (only.blue) add(EslProtocol.setPin(pins.blue, color.blue != pins.activeLow))
@@ -434,7 +468,7 @@ class TagManager(private val context: Context, val store: TagStore) {
                 val target = known ?: waitForTag(tag)
                 known = null
                 busy(tag, R.string.status_connecting)
-                connect(target, lastTry = attempt == CONNECT_TRIES)
+                connect(tag, target, lastTry = attempt == CONNECT_TRIES)
             } ?: continue
             try {
                 return block(session)
@@ -446,8 +480,8 @@ class TagManager(private val context: Context, val store: TagStore) {
     }
 
     /** Geeft null als er geen contact kwam en opnieuw proberen nog zin heeft. */
-    private suspend fun connect(target: BluetoothDevice, lastTry: Boolean): TagSession? {
-        val session = TagSession(context, target)
+    private suspend fun connect(tag: KnownTag, target: BluetoothDevice, lastTry: Boolean): TagSession? {
+        val session = TagSession(context, target, tag.format)
         var open = false
         try {
             session.open()
@@ -506,6 +540,60 @@ class TagManager(private val context: Context, val store: TagStore) {
         }
     }
 
+    // ---------- Grote tag ----------
+
+    private suspend fun uploadLarge(tag: KnownTag, session: TagSession, image: ByteArray, slot: Int): String {
+        waitUntilIdle(tag, session)
+        showProgress(tag, 0)
+        session.hurry()
+        // De tag wist eerst de oude inhoud van deze plek.
+        session.command(LargeProtocol.prepare(slot))
+        delay(1_600)
+        if (received(session).bytes != 0) fail(R.string.error_upload)
+        val total = LargeProtocol.blockCount(image)
+        var next = 0
+        var errors = 0
+        while (next < total) {
+            val end = minOf(next + LargeProtocol.BLOCKS_PER_CHECK, total)
+            for (block in next until end) {
+                // Raakt er veel kwijt, dan moet de tag elk blok bevestigen.
+                session.sendBlock(LargeProtocol.packet(image, block), confirmed = errors >= 2)
+                if (errors < 2) delay(5)
+            }
+            val received = received(session)
+            next = (received.bytes / LargeProtocol.BLOCK_SIZE).coerceAtMost(end)
+            if (next == end && received.error == 0) errors = 0
+            else if (++errors > MAX_LOSSES) fail(R.string.error_upload)
+            else delay(100)
+            showProgress(tag, next * 100 / total)
+        }
+        session.command(LargeProtocol.commit(image))
+        waitForRefresh(session)
+        return context.getString(R.string.status_sent_large)
+    }
+
+    private suspend fun received(session: TagSession) =
+        LargeProtocol.parseReceived(session.readReceived()) ?: fail(R.string.error_upload)
+
+    /** Tijdens het verversen kan de tag geen nieuw beeld tonen. */
+    private suspend fun waitUntilIdle(tag: KnownTag, session: TagSession) {
+        repeat(45) {
+            if (LargeProtocol.isRefreshing(session.readStatus()) != true) return
+            busy(tag, R.string.status_refreshing)
+            delay(1_000)
+        }
+        fail(R.string.error_no_answer)
+    }
+
+    /** Zonder verbinding begint de tag niet meer met verversen; wacht dus tot hij begonnen is. */
+    private suspend fun waitForRefresh(session: TagSession) {
+        repeat(20) {
+            delay(500)
+            if (LargeProtocol.isRefreshing(session.readStatus()) == true) return delay(1_500)
+        }
+        fail(R.string.error_no_refresh)
+    }
+
     private suspend fun finish(session: TagSession) {
         // Het beeld is al ontvangen; een verbroken verbinding is hier geen fout meer.
         try {
@@ -539,6 +627,7 @@ class TagManager(private val context: Context, val store: TagStore) {
         private const val SEARCH_TIME = 30_000L
         private const val QUIET_TIME = 12_000L
         private const val MAX_ERRORS = 20
+        private const val MAX_LOSSES = 8
         private const val CONNECT_TRIES = 3
         private const val MAX_DROPS = 3
         private const val REFRESH_TIME = 3_000L

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import * as P from './protocol.js';
 import * as D from './design.js';
 import * as T from './taglist.js';
+import * as L from './large.js';
 
 const hex = (data) => Buffer.from(data).toString('hex').toUpperCase();
 const sha = (data) => createHash('sha256').update(data).digest('hex');
@@ -120,4 +121,59 @@ test('een open vorm is alleen bij de rand aan te raken', () => {
   assert.ok(D.hits(part, null, 11, 50, 2));
   assert.ok(!D.hits(part, null, 60, 50, 2));
   assert.ok(D.hits({ ...part, fill: 1 }, null, 60, 50, 2));
+});
+
+// De verwachte waarden hieronder komen van de webpagina die bij de firmware van de grote tag hoort.
+test('beeld en pakketten van de grote tag kloppen', () => {
+  const large = (color) => L.encodeImage(Uint8Array.from({ length: 400 * 300 }, (_, i) => color(i % 400, Math.floor(i / 400))));
+  const noise = large((x, y) => (x * 7 + y * 13 + ((x * y) >> 5)) % 3);
+  const block = large((x, y) => (x > 40 && x < 300 && y > 20 && y < 200 ? P.BLACK : P.WHITE));
+  assert.equal(noise.length, 29459);
+  assert.equal(sha(noise), 'ea1a3710ae87c19464803f8aeb304985c949f885d7328890d35dfacf0f4799c0');
+  assert.equal(sha(block), '23be2e1e1d097eeffc93b230713b1d09744bd94e1e76190f10d172a9c9e61a59');
+  assert.equal(hex(L.packet(noise, 0)), '0000425A010190012C01AD39563900000000E067');
+  assert.equal(L.blockCount(noise), 1842);
+  assert.equal(hex(L.packet(noise, 1841)), '31078BC7E3FFFFFFFFFFFFFFFFFFFFFFFFFFDFBF');
+  assert.equal(hex(L.commit(noise)), '150101');
+  assert.equal(hex(L.commit(block)), '150100');
+  assert.equal(hex(L.led({ red: true, green: true, blue: true })), '2003');
+  assert.equal(hex(L.led({ red: true, green: false, blue: false })), '2000');
+  assert.deepEqual(L.parseReceived(Uint8Array.of(0x10, 0x73, 2, 0)), { bytes: 0x7310, error: 2 });
+  assert.equal(L.isRefreshing(Uint8Array.of(0x83, 1, 0, 0, 0, 0, 0, 0, 1)), true);
+  assert.equal(L.isRefreshing(new Uint8Array(23)), null);
+});
+
+test('de naam van de tag bepaalt het formaat', () => {
+  assert.deepEqual(['ATC_12AB34', 'TLSR-12AB34'].map((code) => T.tagFormat({ code })), ['klein', 'groot']);
+});
+
+test('draaien klopt ook op de grote tag', () => {
+  const corners = [0, 1, 2, 3].map((rotation) => {
+    const d = { ...D.newDesign('groot'), rotation };
+    const pixels = new Uint8Array(400 * 300);
+    pixels[0] = P.RED;
+    const at = D.toLargeTag(pixels, D.widthOf(d), D.heightOf(d), rotation).indexOf(P.RED);
+    return [at % 400, Math.floor(at / 400)];
+  });
+  assert.deepEqual(corners, [[0, 0], [399, 0], [399, 299], [0, 299]]);
+});
+
+test('een ontwerp groeit en krimpt in zijn geheel', () => {
+  const part = { ...D.newPart(1, D.KIND.TEXT, { x: 25, y: 11, w: 100, h: 50 }), strokeWidth: 5 };
+  const small = { ...D.newDesign(), parts: [part], zoom: 1.5, offsetX: 0.1 };
+  const photo = { width: 300, height: 900 };
+  const large = D.convert(small, 'groot', photo);
+  assert.deepEqual(large.parts[0].box, { x: 40, y: 70, w: 160, h: 80 });
+  assert.deepEqual([large.parts[0].textSize, large.parts[0].strokeWidth], [38, 8]);
+  const left = (d) => {
+    const cover = Math.max(D.widthOf(d) / photo.width, D.heightOf(d) / photo.height);
+    return (D.widthOf(d) - photo.width * cover * d.zoom) / 2 + d.offsetX * D.widthOf(d);
+  };
+  assert.ok(Math.abs(left(small) * 1.6 - left(large)) < 0.1);
+  const { x, y, w, h } = D.areaOn(large, 'klein');
+  assert.deepEqual([x, y, w, h], [43, 0, 163, 122]);
+  // Een ontwerp van voor de grote tag heeft geen formaat.
+  const { format, ...old } = small;
+  assert.equal(D.widthOf(old), 250);
+  assert.equal(D.convert(old, 'klein'), old);
 });

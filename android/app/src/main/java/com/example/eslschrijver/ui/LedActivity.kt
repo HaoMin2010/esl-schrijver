@@ -28,6 +28,7 @@ import com.example.eslschrijver.databinding.ActivityLedBinding
 import com.example.eslschrijver.databinding.DialogMorseBinding
 import com.example.eslschrijver.databinding.DialogNumberBinding
 import com.example.eslschrijver.databinding.DialogRhythmBinding
+import com.example.eslschrijver.design.Format
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.flow.combine
@@ -80,6 +81,7 @@ class LedActivity : AppCompatActivity() {
                     val tags = model.tags
                     combine(model.program, tags.store.tags, tags.state, ::Triple).collect { (program, known, state) ->
                         show(program, known.count { it.selected }, state)
+                        views.ledLarge.isVisible = known.any { it.selected && it.format == Format.LARGE }
                     }
                 }
             }

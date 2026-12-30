@@ -89,10 +89,10 @@ class DesignsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun send(item: Item) {
         viewModelScope.launch {
-            val image = withContext(Dispatchers.IO) {
-                DesignRenderer.encode(item.design, store.loadPhoto(item.id), store.loadPictures(item.design))
+            val (photo, pictures) = withContext(Dispatchers.IO) {
+                store.loadPhoto(item.id) to store.loadPictures(item.design)
             }
-            tags.sendImage(image)
+            tags.sendImage(esl.slot) { DesignRenderer.encode(it, item.design, photo, pictures) }
         }
     }
 

@@ -2,15 +2,17 @@ package com.example.eslschrijver.ble
 
 import android.content.Context
 import androidx.core.content.edit
+import com.example.eslschrijver.design.Format
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-/** Een gekoppelde tag. [code] is de ATC_-naam, [name] de eigen naam of leeg. */
+/** Een gekoppelde tag. [code] is de naam die hij uitzendt (ATC_ of TLSR-), [name] de eigen naam of leeg. */
 data class KnownTag(val address: String, val code: String, val name: String = "", val selected: Boolean = true) {
     val label get() = name.ifEmpty { code }
+    val format get() = if (code.startsWith(LargeProtocol.NAME_PREFIX, ignoreCase = true)) Format.LARGE else Format.SMALL
 }
 
 /** Bewaart de gekoppelde tags, met hun eigen naam en vinkje. */

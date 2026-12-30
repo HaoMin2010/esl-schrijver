@@ -1,6 +1,7 @@
 // Praat via Web Bluetooth met de tags. Er loopt steeds één opdracht tegelijk, voor een of meer tags.
 import * as P from './protocol.js';
-import { addTag, changeTag, labelOf, parseTags, summarize } from './taglist.js';
+import * as L from './large.js?v=1.3';
+import { addTag, changeTag, labelOf, parseTags, summarize, tagFormat } from './taglist.js?v=1.3';
 
 /** Zoveel tags krijgen tegelijk een verbinding; de rest wacht op zijn beurt. */
 export const MAX_PARALLEL = 3;
@@ -9,6 +10,7 @@ const CHANNEL = 0x1337;
 const CONNECT_TRIES = 3;
 const MAX_ERRORS = 20;
 const MAX_DROPS = 3;
+const MAX_LOSSES = 8;
 const ALL_LEDS = { red: true, green: true, blue: true };
 const LEDS_OFF = { red: false, green: false, blue: false };
 
@@ -22,6 +24,7 @@ const NO_CONNECTION = 'Verbinden met de tag is niet gelukt. Houd de tag dichtbij
 const LED_LOST = 'De verbinding is weg en het lampje kan nog aan staan. Kom dichter bij de tag en tik op Stoppen of Opnieuw.';
 const UPLOAD_FAILED = 'Het versturen is misgegaan.';
 
+const isLarge = (tag) => tagFormat(tag) === 'groot';
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 function withTimeout(promise, ms, error) {
@@ -32,7 +35,7 @@ function withTimeout(promise, ms, error) {
 
 // ---------- Gekoppelde tags ----------
 
-const devices = new Map(); // per ATC_-naam, alleen bekend zolang de pagina open is
+const devices = new Map(); // per uitgezonden naam, alleen bekend zolang de pagina open is
 export let tags = parseTags(localStorage.getItem('tags'), localStorage.getItem('tag'));
 export const selected = () => tags.filter((t) => t.selected);
 
@@ -57,7 +60,7 @@ let listener = () => {};
 const maybeLit = new Set(); // lampjes die hier zijn aangezet en nog niet zeker uit zijn
 
 export const isSupported = () => Boolean(navigator.bluetooth?.requestDevice);
-export let progress = new Map(); // per ATC_-naam: { kind, text, percent }
+export let progress = new Map(); // per uitgezonden naam: { kind, text, percent }
 export let state = { kind: 'idle', text: '' };
 
 export function onState(callback) {
@@ -143,17 +146,23 @@ export function retry() {
 /** Koppelt een tag: controleert het schermformaat en onthoudt hem daarna. */
 export const pair = () => start({
   async find() {
-    const device = await choose({ namePrefix: 'ATC_' });
+    const device = await choose({ namePrefix: 'ATC_' }, { namePrefix: L.NAME_PREFIX });
     devices.set(device.name, device);
     return [tags.find((t) => t.code === device.name) ?? { code: device.name, name: '' }];
   },
   allDone: (n) => `${n} tags zijn gekoppeld`,
   async work(tag, device) {
     await withSession(tag, device, async (session) => {
+      if (isLarge(tag)) {
+        if (!(await session.readModel()).startsWith(L.MODEL)) {
+          throw new TagError('Deze TLSR-tag heeft een ander scherm. ESL Schrijver werkt met de grote tag van 400×300 (TLSR-420RN).');
+        }
+        return;
+      }
       const size = P.parseDisplaySize(await ask(session, P.CMD_READ_CONFIG, P.MSG.CONFIG));
       if (!size) throw new TagError(NO_ANSWER);
       if (size.width !== P.WIDTH || size.height !== P.HEIGHT) {
-        throw new TagError(`Deze tag heeft ${size.width}×${size.height} pixels. ESL Schrijver werkt alleen met tags van 128×250.`);
+        throw new TagError(`Deze tag heeft ${size.width}×${size.height} pixels. ESL Schrijver werkt met kleine tags van 128×250 en grote van 400×300.`);
       }
     });
     saveTags(addTag(tags, tag.code));
@@ -161,11 +170,14 @@ export const pair = () => start({
   },
 });
 
-/** Stuurt hetzelfde beeld naar alle aangevinkte tags. */
-export const sendImage = (image) => start({
+/** Stuurt hetzelfde ontwerp naar alle aangevinkte tags; images(formaat) maakt het beeld. */
+export const sendImage = (images) => start({
   find: selected,
-  allDone: (n) => `Verstuurd naar ${n} tags. De schermen verversen nu, dat duurt ongeveer 17 seconden.`,
-  work: (tag, device) => withSession(tag, device, (session) => upload(tag, session, image)),
+  allDone: (n) => `Verstuurd naar ${n} tags. De schermen verversen nu, dat duurt ongeveer 20 seconden.`,
+  work(tag, device) {
+    const image = images(tagFormat(tag));
+    return withSession(tag, device, (session) => (isLarge(tag) ? uploadLarge : upload)(tag, session, image));
+  },
 });
 
 /** Bedient de lampjes en houdt de verbindingen open totdat iets anders wordt gestart. */
@@ -211,7 +223,7 @@ export function stopLed() {
     async work(tag, device) {
       await withSession(tag, device, async (session) => {
         report(tag, 'busy', 'Lampje instellen…');
-        await light(session, await readLedPins(session), LEDS_OFF);
+        await light(session, isLarge(tag) ? null : await readLedPins(session), LEDS_OFF);
       });
       maybeLit.delete(tag.code);
       return 'Lampje uit';
@@ -222,14 +234,14 @@ export function stopLed() {
 // ---------- Tags kiezen en verbinden ----------
 
 /** Opent het keuzevenster van de browser. Dat mag alleen vlak na een tik of klik. */
-async function choose(filter) {
+async function choose(...filters) {
   if (!isSupported()) throw new TagError('Deze browser kan niet met Bluetooth-tags praten. Open deze pagina in Chrome of Edge.');
   if (await navigator.bluetooth.getAvailability?.() === false) {
     throw new TagError('Bluetooth staat uit of ontbreekt. Zet Bluetooth aan en probeer het opnieuw.');
   }
   setState('busy', 'Kies je tag in het venster van de browser…');
   try {
-    return await navigator.bluetooth.requestDevice({ filters: [filter], optionalServices: [CHANNEL] });
+    return await navigator.bluetooth.requestDevice({ filters, optionalServices: [CHANNEL, L.SERVICE, L.INFO_SERVICE] });
   } catch (e) {
     if (e.name === 'NotFoundError') {
       throw new TagError('Geen tag gekozen. Stond hij niet in de lijst? Houd hem dichtbij en controleer de batterijen.');
@@ -280,7 +292,7 @@ async function withSession(tag, target, work, stop = null) {
     try {
       session = await inTurn(() => {
         if (stop?.requested) throw new TagError(LOST);
-        return openSession(target);
+        return isLarge(tag) ? openLarge(target) : openSession(target);
       });
       return await work(session);
     } catch (e) {
@@ -294,6 +306,60 @@ async function withSession(tag, target, work, stop = null) {
     await sleep(1500);
   }
 }
+/** De grote tag wordt gelezen in plaats van dat hij zelf berichten stuurt. */
+async function openLarge(target) {
+  const step = (promise, ms) => withTimeout(promise, ms, new Error('timeout'));
+  let lost = false;
+  const onLost = () => { lost = true; };
+  const close = () => target.removeEventListener('gattserverdisconnected', onLost);
+  let server;
+  let command;
+  let data;
+  try {
+    server = await step(target.gatt.connect(), 20_000);
+    target.addEventListener('gattserverdisconnected', onLost);
+    const service = await step(server.getPrimaryService(L.SERVICE), 15_000);
+    command = await step(service.getCharacteristic(L.COMMAND), 10_000);
+    data = await step(service.getCharacteristic(L.DATA), 10_000);
+  } catch (e) {
+    close();
+    if (e.name === 'NotFoundError') {
+      throw new TagError('Deze tag heeft geen ondersteunde firmware. Kijk bij Hulp wat je nodig hebt.');
+    }
+    console.warn('Verbinden mislukt', e);
+    throw new UnreachableError(NO_CONNECTION);
+  }
+  await sleep(500);
+
+  async function run(work, ms = 10_000) {
+    if (lost) throw new TagError(LOST);
+    try {
+      return await withTimeout(work(), ms, new TagError(NO_ANSWER));
+    } catch (e) {
+      if (e instanceof TagError) throw e;
+      console.warn('Opdracht mislukt', e);
+      throw new TagError(LOST);
+    }
+  }
+  const read = async (channel) => {
+    const value = await run(() => channel.readValue());
+    return new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
+  };
+  return {
+    close,
+    /** Wacht tot de tag de opdracht heeft uitgevoerd. */
+    command: (bytes) => run(() => command.writeValueWithResponse(bytes)),
+    block: (bytes, confirmed) =>
+      run(() => (confirmed ? data.writeValueWithResponse(bytes) : data.writeValueWithoutResponse(bytes))),
+    status: () => read(command),
+    received: () => read(data),
+    readModel: () => run(async () => {
+      const service = await server.getPrimaryService(L.INFO_SERVICE);
+      return new TextDecoder().decode(await (await service.getCharacteristic(L.INFO_MODEL)).readValue());
+    }),
+  };
+}
+
 async function openSession(target) {
   const queue = [];
   let lost = false;
@@ -415,6 +481,67 @@ async function finish(session) {
   }
 }
 
+// ---------- Grote tag ----------
+
+async function uploadLarge(tag, session, image) {
+  const sending = (percent) => report(tag, 'busy', `Versturen… ${percent}%`, percent);
+  await waitUntilIdle(tag, session);
+  sending(0);
+  // De tag wist eerst de oude inhoud van deze plek.
+  await session.command(L.prepare(L.SLOT));
+  await sleep(1600);
+  if ((await received(session)).bytes) throw new TagError(UPLOAD_FAILED);
+  const total = L.blockCount(image);
+  let next = 0;
+  let errors = 0;
+  while (next < total) {
+    const end = Math.min(next + L.BLOCKS_PER_CHECK, total);
+    // Raakt er veel kwijt, dan moet de tag elk blok bevestigen.
+    const confirmed = errors >= 2;
+    for (let block = next; block < end; block++) {
+      await session.block(L.packet(image, block), confirmed);
+      if (!confirmed) await sleep(5);
+    }
+    const answer = await received(session);
+    next = Math.min(Math.floor(answer.bytes / L.BLOCK_SIZE), end);
+    if (next === end && !answer.error) errors = 0;
+    else if (++errors > MAX_LOSSES) throw new TagError(UPLOAD_FAILED);
+    else await sleep(100);
+    sending(Math.floor((next * 100) / total));
+  }
+  await session.command(L.commit(image));
+  await waitForRefresh(session);
+  return 'Verstuurd. Het scherm ververst nu, dat duurt ongeveer 20 seconden.';
+}
+
+async function received(session) {
+  const answer = L.parseReceived(await session.received());
+  if (!answer) throw new TagError(UPLOAD_FAILED);
+  return answer;
+}
+
+/** Tijdens het verversen kan de tag geen nieuw beeld tonen. */
+async function waitUntilIdle(tag, session) {
+  for (let i = 0; i < 45; i++) {
+    if (!L.isRefreshing(await session.status())) return;
+    report(tag, 'busy', 'Het scherm ververst nog. Even wachten…');
+    await sleep(1000);
+  }
+  throw new TagError(NO_ANSWER);
+}
+
+/** Zonder verbinding begint de tag niet meer met verversen; wacht dus tot hij begonnen is. */
+async function waitForRefresh(session) {
+  for (let i = 0; i < 20; i++) {
+    await sleep(500);
+    if (L.isRefreshing(await session.status())) {
+      await sleep(1500);
+      return;
+    }
+  }
+  throw new TagError('Het beeld is verstuurd, maar het scherm begint niet met verversen. Probeer het opnieuw.');
+}
+
 // ---------- Lampje ----------
 
 async function readLedPins(session) {
@@ -426,8 +553,8 @@ async function readLedPins(session) {
 
 async function keepLit(tag, session, color, steady, stop, onLit) {
   report(tag, 'busy', 'Lampje instellen…');
-  const pins = await readLedPins(session);
-  for (const pin of [pins.red, pins.green, pins.blue]) await command(session, [P.configurePin(pin)]);
+  const pins = isLarge(tag) ? null : await readLedPins(session);
+  for (const pin of pins ? [pins.red, pins.green, pins.blue] : []) await command(session, [P.configurePin(pin)]);
   const pause = (ms) => Promise.race([sleep(ms), stop.promise]);
   maybeLit.add(tag.code);
   try {
@@ -451,9 +578,10 @@ async function keepLit(tag, session, color, steady, stop, onLit) {
   }
 }
 
-/** Zet de kleuren uit only aan of uit; de andere pinnen blijven zoals ze zijn. */
-const light = (session, pins, color, only = ALL_LEDS) => command(session,
-  ['red', 'green', 'blue'].filter((c) => only[c]).map((c) => P.setPin(pins[c], color[c] !== pins.activeLow)));
+/** Zet de kleuren uit only aan of uit. De grote tag heeft geen pins en krijgt steeds alle kleuren. */
+const light = (session, pins, color, only = ALL_LEDS) => (pins
+  ? command(session, ['red', 'green', 'blue'].filter((c) => only[c]).map((c) => P.setPin(pins[c], color[c] !== pins.activeLow)))
+  : session.command(L.led(color)));
 
 /** Stuurt opdrachten direct na elkaar, zodat gemengde kleuren tegelijk schakelen. */
 async function command(session, commands) {

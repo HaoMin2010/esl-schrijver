@@ -32,7 +32,7 @@ object PartGeometry {
      */
     fun resize(
         start: Box, hx: Int, hy: Int, dx: Int, dy: Int, width: Int, height: Int, proportional: Boolean,
-        angle: Int = 0, largest: Int = Part.MAX_SIZE,
+        angle: Int = 0, largest: Int = max(width, height),
     ): Placed {
         if (angle != 0) return Placed(resizeTilted(start, hx, hy, dx, dy, proportional, angle, largest))
         if (proportional && hx != 0 && hy != 0) return Placed(scale(start, hx, hy, dx, dy, largest))
@@ -150,6 +150,24 @@ object PartGeometry {
         return (if (abs(near - degrees) <= SNAP) near else degrees).mod(360)
     }
 
+    /** Vergroot of verkleint een onderdeel met alles erop en verschuift het daarna. */
+    fun scale(part: Part, factor: Float, dx: Int, dy: Int): Part {
+        fun size(old: Int, largest: Int) = (old * factor).roundToInt().coerceIn(1, largest)
+        val largest = if (part.isPicture) Part.MAX_PICTURE else Part.MAX_SIZE
+        val b = part.box
+        val w = size(b.w, largest)
+        val h = size(b.h, largest)
+        return part.copy(
+            box = Box(
+                (dx + (b.x + b.w / 2f) * factor - w / 2f).roundToInt(),
+                (dy + (b.y + b.h / 2f) * factor - h / 2f).roundToInt(), w, h,
+            ),
+            // Naar beneden afgerond, zodat tekst die paste ook blijft passen.
+            textSize = (part.textSize * factor).toInt().coerceIn(1, Part.MAX_SIZE),
+            strokeWidth = size(part.strokeWidth, Part.MAX_STROKE),
+        )
+    }
+
     /** Past een onderdeel aan als de tag van liggend naar staand gaat of andersom. */
     fun refit(part: Part, oldW: Int, oldH: Int, newW: Int, newH: Int): Part {
         val b = part.box
@@ -157,8 +175,9 @@ object PartGeometry {
         val h: Int
         when (part.kind) {
             Part.TEXT -> {
-                w = refitText(b.w, oldW, newW)
-                h = refitText(b.h, oldH, newH)
+                val largest = max(newW, newH)
+                w = refitText(b.w, oldW, newW, largest)
+                h = refitText(b.h, oldH, newH, largest)
             }
             // Een lijn wordt korter, maar niet dunner.
             Part.LINE -> {
@@ -181,8 +200,8 @@ object PartGeometry {
     }
 
     /** Een tekstvak over (bijna) het hele scherm groeit mee; een kleiner vak houdt zijn maat. */
-    private fun refitText(size: Int, old: Int, new: Int) =
-        if (size >= old * 0.8f) (size * new / old.toFloat()).roundToInt().coerceIn(1, Part.MAX_SIZE)
+    private fun refitText(size: Int, old: Int, new: Int, largest: Int) =
+        if (size >= old * 0.8f) (size * new / old.toFloat()).roundToInt().coerceIn(1, largest)
         else min(size, new)
 
     /**

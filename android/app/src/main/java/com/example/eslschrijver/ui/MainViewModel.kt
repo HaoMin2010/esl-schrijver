@@ -17,6 +17,7 @@ import com.example.eslschrijver.design.Codes
 import com.example.eslschrijver.design.Design
 import com.example.eslschrijver.design.DesignRenderer
 import com.example.eslschrijver.design.Drawing
+import com.example.eslschrijver.design.Format
 import com.example.eslschrijver.design.Part
 import com.example.eslschrijver.design.PartGeometry
 import com.example.eslschrijver.design.PixelMapper
@@ -194,7 +195,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun placeExactly(box: Box, degrees: Int) = editPart {
         val d = _screen.value.design
-        val size = box.copy(w = box.w.coerceIn(1, it.maxSize), h = box.h.coerceIn(1, it.maxSize))
+        val size = it.maxSize(d.width, d.height).let { max -> box.copy(w = box.w.coerceIn(1, max), h = box.h.coerceIn(1, max)) }
         PartGeometry.turnTo(it.copy(box = PartGeometry.keepVisible(size, d.width, d.height)), degrees)
     }
 
@@ -245,13 +246,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun addSticker(sticker: Int) {
-        val (w, h) = Shapes.stickerSize(sticker, 48)
+        val (w, h) = Shapes.stickerSize(sticker, scaled(48))
         addPart(w, h) { id, box -> Part(id, Part.STICKER, box, fill = Part.BLACK, sticker = sticker) }
     }
 
     fun addCode(kind: Int, text: String = "") {
         val (w, h) = if (kind == Codes.QR) (if (text.isEmpty()) 75 to 75 else 90 to 90) else 130 to 45
-        addPart(w, h) { id, box -> Part(id, Part.CODE, box, text = text, code = kind) }
+        addPart(scaled(w), scaled(h)) { id, box -> Part(id, Part.CODE, box, text = text, code = kind) }
     }
 
     fun addDrawing(strokes: List<Stroke>, color: Int, width: Int) {
@@ -268,8 +269,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             Part.ARROW -> 70 to 40
             else -> 80 to 50
         }
-        addPart(w, h) { id, box -> Part(id, kind, box, fill = if (kind == Part.TEXT) Part.NONE else Part.RED) }
+        addPart(scaled(w), scaled(h)) { id, box ->
+            Part(id, kind, box, fill = if (kind == Part.TEXT) Part.NONE else Part.RED, textSize = scaled(24))
+        }
     }
+
+    /** Nieuwe onderdelen beginnen op de grote tag even groot in verhouding. */
+    private fun scaled(size: Int) = (size * _screen.value.design.format.scale).roundToInt()
 
     private fun addPart(w: Int, h: Int, create: (id: Int, box: Box) -> Part) {
         val design = _screen.value.design
@@ -321,10 +327,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         turned.copy(parts = parts)
     }
 
+    /** Wisselt tussen de kleine en de grote tag; alles schaalt mee. */
+    fun switchFormat() = edit { d ->
+        val next = d.convert(d.format.other, photo?.width ?: 1, photo?.height ?: 1)
+        next.copy(zoom = next.zoom.coerceIn(Design.MIN_ZOOM, Design.MAX_ZOOM))
+    }
+
     private fun nextId(design: Design) = (design.parts.maxOfOrNull { it.id } ?: 0) + 1
 
     fun movePhoto(dx: Float, dy: Float, zoom: Float, gesture: Int) = edit("foto$gesture") {
-        val z = (it.zoom * zoom).coerceIn(0.2f, 10f)
+        val z = (it.zoom * zoom).coerceIn(Design.MIN_ZOOM, Design.MAX_ZOOM)
         val change = z / it.zoom
         // De foto blijft altijd voor een deel in beeld.
         val limit = max(1f, z)
@@ -364,11 +376,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Begint met een leeg ontwerp. Tags en instellingen blijven zoals ze zijn. */
-    fun startNew() {
+    fun startNew(format: Format) {
         project++
         clearHistory()
         photo = null
-        savedDesign = Design()
+        savedDesign = Design(format = format)
         savedPhoto = null
         _screen.value = draw(savedDesign)
     }
@@ -432,7 +444,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun send() = tags.sendImage(DesignRenderer.encode(_screen.value.design, photo, pictures))
+    var slot by esl::slot
+
+    fun send() {
+        // Een latere wijziging mag Opnieuw niet veranderen.
+        val design = _screen.value.design
+        val picture = photo
+        val parts = pictures.toMap()
+        tags.sendImage(slot) { DesignRenderer.encode(it, design, picture, parts) }
+    }
 
     private fun draw(design: Design): Screen {
         // Bewaar alleen afbeeldingen die in beeld zijn of met Ongedaan terug kunnen komen.

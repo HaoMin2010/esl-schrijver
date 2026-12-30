@@ -35,6 +35,7 @@ import com.example.eslschrijver.databinding.ActivityMainBinding
 import com.example.eslschrijver.design.Codes
 import com.example.eslschrijver.design.DateText
 import com.example.eslschrijver.design.DesignRenderer
+import com.example.eslschrijver.design.Format
 import com.example.eslschrijver.design.Part
 import com.example.eslschrijver.design.PartGeometry
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -104,6 +105,7 @@ class MainActivity : AppCompatActivity() {
             when (it.itemId) {
                 R.id.action_designs -> chooseDesign.launch(Intent(this@MainActivity, DesignsActivity::class.java))
                 R.id.action_projects -> openProjects()
+                R.id.action_format -> model.switchFormat()
                 R.id.action_advanced -> {
                     model.switchAdvanced(!it.isChecked)
                     showMessage(if (model.advanced) R.string.advanced_on else R.string.advanced_off)
@@ -130,6 +132,8 @@ class MainActivity : AppCompatActivity() {
                 show()
             }
         }
+        slotGroup.onChoice { i -> model.slot = i + 1 }
+        slotShow.setOnClickListener { gate.run { model.tags.showSlot(model.slot) } }
         this@MainActivity.tagList = TagList(this@MainActivity, views.tagList, model.tags.store)
         layers = LayerList(layerList, model::select, model::orderLayers)
         layerUpButton.setOnClickListener { model.shiftLayer(1) }
@@ -366,7 +370,6 @@ class MainActivity : AppCompatActivity() {
         val idle = state !is TagState.Busy
         val chosen = known.count { it.selected }
         this@MainActivity.tagList.show(known, progress, idle)
-        tagText.setText(if (known.isEmpty()) R.string.no_tag else R.string.tags_help)
         status.show(state)
         scanButton.isEnabled = idle
         sendButton.isEnabled = idle && chosen > 0
@@ -375,23 +378,52 @@ class MainActivity : AppCompatActivity() {
         ledStop.isEnabled = idle && (chosen > 0 || state is TagState.Lit)
         ledWarning.text = getString(R.string.led_too_many, TagManager.MAX_PARALLEL)
         ledWarning.isVisible = chosen > TagManager.MAX_PARALLEL
+        ledLarge.isVisible = known.any { it.selected && it.format == Format.LARGE }
+        slotShow.isEnabled = idle
+        showFormatHelp()
         showLedColor()
+    }
+
+    /** Alles in de lijst met tags wat ook van het ontwerp of van Advanced mode afhangt. */
+    private fun showFormatHelp() = with(views) {
+        val known = model.tags.store.tags.value
+        val chosen = known.filter { it.selected }
+        val screen = model.screen.value
+        tagText.setText(
+            when {
+                known.isEmpty() -> R.string.no_tag
+                chosen.any { it.format != screen.design.format } -> R.string.tags_help_fit
+                else -> R.string.tags_help
+            }
+        )
+        slotPanel.isVisible = screen.advanced && chosen.any { it.format == Format.LARGE }
+        if (slotPanel.isVisible) slotGroup.choose(model.slot - 1)
     }
 
     private fun showDesign(screen: MainViewModel.Screen) = with(views) {
         val d = screen.design
         toolbar.subtitle = d.name.ifEmpty { null }
         // Staand is de tag smal en hoog; dan is meer hoogte nodig om iets te kunnen verslepen.
-        val previewHeight = ((if (d.rotation % 2 == 0) 190 else 320) * resources.displayMetrics.density).toInt()
+        val large = d.format == Format.LARGE
+        val previewHeight = when {
+            d.rotation % 2 == 1 -> 320
+            large -> 260
+            else -> 190
+        }.let { (it * resources.displayMetrics.density).toInt() }
         if (preview.layoutParams.height != previewHeight) {
             preview.updateLayoutParams { height = previewHeight }
         }
-        preview.show(screen.preview, d.rotation, d.parts, screen.ink, screen.selected?.id, screen.advanced && screen.grid)
+        preview.show(
+            screen.preview, d.rotation, d.parts, screen.ink, screen.selected?.id, screen.advanced && screen.grid,
+            barcode = !large,
+        )
+        showFormatHelp()
         undoButton.isEnabled = screen.canUndo
         layers.show(d.parts, screen.selected?.id)
         partsHelp.isVisible = screen.selected == null
         partsHelp.setText(if (screen.advanced) R.string.parts_help_advanced else R.string.parts_help)
         toolbar.menu.findItem(R.id.action_advanced).isChecked = screen.advanced
+        toolbar.menu.findItem(R.id.action_format).setTitle(if (large) R.string.make_small else R.string.make_large)
         advancedAdd.isVisible = screen.advanced
         advancedAddMore.isVisible = screen.advanced
         gridSwitch.isChecked = screen.grid
@@ -405,7 +437,10 @@ class MainActivity : AppCompatActivity() {
         photoOptions.isVisible = screen.hasPhoto
         ditherSwitch.isChecked = d.dither
         photoRedSwitch.isChecked = d.photoRed
-        orientationText.text = resources.getStringArray(R.array.orientations)[d.rotation]
+        orientationText.text = getString(
+            R.string.format_line, getString(if (large) R.string.format_large else R.string.format_small),
+            resources.getStringArray(R.array.orientations)[d.rotation],
+        )
     }
 
     private fun showPart(screen: MainViewModel.Screen) = with(views) {
@@ -418,8 +453,8 @@ class MainActivity : AppCompatActivity() {
         layerDownButton.isEnabled = at > 0
         widthLabel.text = getString(R.string.width, part.box.w)
         heightLabel.text = getString(R.string.height, part.box.h)
-        widthSlider.showSize(part.box.w)
-        heightSlider.showSize(part.box.h)
+        widthSlider.showSize(part.box.w, screen.design.format.longSide)
+        heightSlider.showSize(part.box.h, screen.design.format.longSide)
         // Wat vaststaat of in een groep zit, moet ook zonder Advanced weer los kunnen.
         placeButton.isVisible = screen.advanced
         groupButton.isVisible = screen.advanced || part.group != 0
@@ -466,6 +501,8 @@ class MainActivity : AppCompatActivity() {
         }
         if (part.isText) {
             if (textInput.text.toString() != part.text) textInput.setText(part.text)
+            sizeSlider.value = sizeSlider.valueFrom
+            sizeSlider.valueTo = 100 * screen.design.format.scale
             sizeSlider.value = part.textSize.toFloat().coerceIn(sizeSlider.valueFrom, sizeSlider.valueTo)
             colorGroup.choose(part.textColor)
             fontGroup.choose(part.font)
@@ -518,15 +555,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startNew() {
-        if (!model.hasUnsavedChanges) {
-            model.startNew()
-            return
-        }
+        val question = getString(R.string.new_project_format)
         MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.unsaved_title)
-            .setMessage(R.string.new_project_text)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.new_project) { _, _ -> model.startNew() }
+            .setTitle(R.string.new_project)
+            .setMessage(if (model.hasUnsavedChanges) getString(R.string.new_project_text) + "\n\n" + question else question)
+            .setNeutralButton(R.string.cancel, null)
+            .setNegativeButton(R.string.small) { _, _ -> model.startNew(Format.SMALL) }
+            .setPositiveButton(R.string.large) { _, _ -> model.startNew(Format.LARGE) }
             .show()
     }
 
@@ -557,7 +592,10 @@ class MainActivity : AppCompatActivity() {
         ledSwatch.setBackgroundColor(
             ledColor().let { Color.rgb(if (it.red) 255 else 0, if (it.green) 255 else 0, if (it.blue) 255 else 0) }
         )
-        ledStart.isEnabled = sendButton.isEnabled && !ledWarning.isVisible && !ledColor().isOff
+        // Rood doet niets op de grote tag.
+        val color = ledColor()
+        val visible = color.green || color.blue || color.red && model.tags.store.selected.any { it.format == Format.SMALL }
+        ledStart.isEnabled = sendButton.isEnabled && !ledWarning.isVisible && visible
     }
 
     private fun Slider.onDrag(action: (Int) -> Unit) {
@@ -573,9 +611,9 @@ class MainActivity : AppCompatActivity() {
     private fun MaterialButtonToggleGroup.choose(index: Int) = check(getChildAt(index.coerceAtMost(childCount - 1)).id)
 
     /** Een afbeelding kan veel groter zijn dan het scherm; de schuif groeit dan mee. */
-    private fun Slider.showSize(size: Int) {
+    private fun Slider.showSize(size: Int, screen: Int) {
         value = valueFrom
-        valueTo = maxOf(Part.MAX_SIZE, size).toFloat()
+        valueTo = maxOf(screen, size).toFloat()
         value = size.toFloat()
     }
 

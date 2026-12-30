@@ -17,7 +17,21 @@
     <string name="pair">Koppelen</string>
     <string name="pair_count">Koppelen (%1$d)</string>
     <string name="tags_help">Alle aangevinkte tags krijgen hetzelfde ontwerp.</string>
-    <string name="tag_line">%1$s · %2$s</string>
+    <string name="tags_help_fit">Alle aangevinkte tags krijgen hetzelfde ontwerp. Op een tag met een ander formaat wordt het passend gemaakt, met witte randen.</string>
+    <string name="small">Klein</string>
+    <string name="large">Groot</string>
+    <string name="format_small">Klein (250×122)</string>
+    <string name="format_large">Groot (400×300)</string>
+    <string name="format_line">%1$s · %2$s</string>
+    <string name="make_large">Ontwerp groot maken (400×300)</string>
+    <string name="make_small">Ontwerp klein maken (250×122)</string>
+    <string name="slot">Plek op de grote tag</string>
+    <string name="slot_1" translatable="false">1</string>
+    <string name="slot_2" translatable="false">2</string>
+    <string name="slot_3" translatable="false">3</string>
+    <string name="slot_4" translatable="false">4</string>
+    <string name="slot_help">Versturen vervangt het beeld op deze plek. De andere plekken blijven bewaard.</string>
+    <string name="slot_show">Bewaard beeld tonen</string>
     <string name="remove_tag">Uit de lijst halen</string>
     <string name="remove_tag_title">Tag uit de lijst halen?</string>
     <string name="remove_tag_text">\"%1$s\" verdwijnt uit de lijst. Het beeld op de tag blijft staan. Je kunt hem later opnieuw koppelen.</string>
@@ -69,6 +83,7 @@
     <string name="led_start">Aanzetten</string>
     <string name="led_stop">Stoppen</string>
     <string name="led_help">Het lampje gaat door tot je op Stoppen drukt. Houd de app open en je telefoon in de buurt. Dat kost veel batterij, vooral bij Branden.</string>
+    <string name="led_large">Op de grote tag blijft rood uit, want die draad is nodig voor het scherm. Groen en blauw kunnen wel.</string>
     <string name="led_swatch">Gekozen kleur</string>
     <string name="expanded">Uitgeklapt</string>
     <string name="collapsed">Ingeklapt</string>
@@ -89,6 +104,7 @@
     <string name="error_browser">Er is geen browser om de pagina te openen.</string>
     <string name="new_project">Nieuw project</string>
     <string name="new_project_text">Als je een nieuw project begint, raak je de wijzigingen in je huidige ontwerp kwijt. Sla het eerst op als je het wilt bewaren.</string>
+    <string name="new_project_format">Voor welke tag maak je het? Klein is 2,13 inch, groot is 4,2 inch. Je kunt later nog wisselen in het menu.</string>
     <string name="unsaved_text">Als je dit ontwerp opent, raak je de wijzigingen in je huidige ontwerp kwijt.</string>
 
     <string name="back">Terug</string>
@@ -105,7 +121,7 @@
     <string name="status_waiting">Wacht op zijn beurt…</string>
     <string name="status_count">%1$d van %2$d tags klaar…</string>
     <string name="status_all_paired">%1$d tags zijn gekoppeld</string>
-    <string name="status_all_sent">Verstuurd naar %1$d tags. De schermen verversen nu, dat duurt ongeveer 17 seconden.</string>
+    <string name="status_all_sent">Verstuurd naar %1$d tags. De schermen verversen nu, dat duurt ongeveer 20 seconden.</string>
     <string name="status_led_count">Lampje aan bij %1$d van %2$d tags</string>
     <string name="error_some_tags">%1$d van %2$d tags gelukt. Niet gelukt: %3$s.</string>
     <string name="status_searching">%1$s zoeken…</string>
@@ -113,6 +129,10 @@
     <string name="status_paired">%1$s is gekoppeld</string>
     <string name="status_sending">Versturen… %1$d%%</string>
     <string name="status_sent">Verstuurd. Het scherm ververst nu, dat duurt ongeveer 17 seconden.</string>
+    <string name="status_sent_large">Verstuurd. Het scherm ververst nu, dat duurt ongeveer 20 seconden.</string>
+    <string name="status_shown">Beeld %1$d verschijnt nu, dat duurt ongeveer 20 seconden.</string>
+    <string name="status_all_shown">Het beeld verschijnt nu op %1$d tags, dat duurt ongeveer 20 seconden.</string>
+    <string name="status_refreshing">Het scherm ververst nog. Even wachten…</string>
     <string name="status_already_present">Dit ontwerp staat al op de tag.</string>
     <string name="status_led">Lampje instellen…</string>
     <string name="status_led_blink">Lampje knippert</string>
@@ -128,7 +148,9 @@
     <string name="error_connection_lost">De verbinding met de tag is weggevallen.</string>
     <string name="error_not_supported">Deze tag heeft geen ondersteunde firmware.</string>
     <string name="error_no_answer">De tag geeft geen antwoord.</string>
-    <string name="error_wrong_size">Deze tag heeft %1$d×%2$d pixels. De app werkt alleen met tags van 128×250.</string>
+    <string name="error_wrong_size">Deze tag heeft %1$d×%2$d pixels. De app werkt met kleine tags van 128×250 en grote van 400×300.</string>
+    <string name="error_wrong_model">Deze TLSR-tag heeft een ander scherm. De app werkt met de grote tag van 400×300 (TLSR-420RN).</string>
+    <string name="error_no_refresh">Het beeld is verstuurd, maar het scherm begint niet met verversen. Probeer het opnieuw.</string>
     <string name="error_upload">Het versturen is misgegaan.</string>
     <string name="error_photo">Deze afbeelding kan niet worden geopend.</string>
     <string name="error_open">Dit ontwerp kan niet worden geopend.</string>

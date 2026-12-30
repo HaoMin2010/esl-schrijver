@@ -18,6 +18,7 @@ import com.example.eslschrijver.ble.KnownTag
 import com.example.eslschrijver.ble.TagProgress
 import com.example.eslschrijver.ble.TagStore
 import com.example.eslschrijver.databinding.ItemTagBinding
+import com.example.eslschrijver.design.Format
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class TagHolder(val views: ItemTagBinding) : RecyclerView.ViewHolder(views.root) {
@@ -85,11 +86,11 @@ class TagList(private val activity: AppCompatActivity, list: RecyclerView, priva
         override fun onBindViewHolder(holder: TagHolder, position: Int) = with(holder.views) {
             val (tag, progress, enabled) = getItem(position)
             tagName.text = tag.label
-            tagDetail.text = when {
-                progress == null -> if (tag.name.isEmpty()) "" else tag.code
-                tag.name.isEmpty() -> progress.text
-                else -> activity.getString(R.string.tag_line, tag.code, progress.text)
-            }
+            tagDetail.text = listOfNotNull(
+                tag.code.takeIf { tag.name.isNotEmpty() },
+                activity.getString(R.string.format_large).takeIf { tag.format == Format.LARGE },
+                progress?.text,
+            ).joinToString(" · ")
             tagDetail.visibility = if (tagDetail.text.isEmpty()) View.GONE else View.VISIBLE
             tagDetail.setTextColor(
                 activity.getColor(

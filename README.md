@@ -7,9 +7,9 @@ Zet je eigen tekst, vormen en foto's op een elektronisch prijskaartje (ESL). Het
 ## Zo werkt het
 
 1. Open de pagina in **Chrome** of **Edge**, op een Android-telefoon of een computer met Bluetooth.
-2. Tik op **Tag zoeken** en kies je tag. Zijn naam begint met `ATC_`.
+2. Tik op **Tag zoeken** en kies je tag. Zijn naam begint met `ATC_` (klein) of `TLSR-` (groot).
 3. Voeg tekst, vormen of een foto toe en sleep alles op zijn plek.
-4. Tik op **Versturen**. Na ongeveer 17 seconden staat het op je tag.
+4. Tik op **Versturen**. Na ongeveer 20 seconden staat het op je tag.
 
 Heb je meer tags? Voeg ze allemaal toe en vink aan welke hetzelfde ontwerp krijgen. Er worden er steeds drie tegelijk bijgewerkt.
 
@@ -25,8 +25,8 @@ De app en de website bewaren hun ontwerpen apart van elkaar.
 
 ## Wat heb je nodig?
 
-- Een prijskaartje van 2,13 inch (128×250 pixels, zwart/wit/rood), zoals de Hanshow Stellar-M3N@.
-- Op dat kaartje de gratis software [ATC_BLE_OEPL](https://github.com/atc1441/ATC_TLSR_Paper) van atc1441. Een kaartje dat zo uit de winkel komt, werkt nog niet.
+- Een klein prijskaartje van 2,13 inch (128×250 pixels, zwart/wit/rood), zoals de Hanshow Stellar-M3N@, of een groot van 4,2 inch (400×300 pixels) dat zich meldt als `TLSR-420RN`.
+- Op het kleine kaartje de gratis software [ATC_BLE_OEPL](https://github.com/atc1441/ATC_TLSR_Paper) van atc1441, op het grote een aangepaste versie van [tlsr-epaper-dual-stack](https://github.com/zb87/tlsr-epaper-dual-stack). Een kaartje dat zo uit de winkel komt, werkt nog niet.
 
 Safari en Firefox ondersteunen geen Web Bluetooth. Op een iPhone of iPad kun je daar dus wel ontwerpen, maar niet versturen.
 
@@ -41,6 +41,7 @@ De website is gewone HTML, CSS en JavaScript, zonder bouwstap of libraries. De a
 | Bestand | Inhoud |
 |---|---|
 | `protocol.js` | Bluetooth-pakketten van ATC_BLE_OEPL |
+| `large.js` | Bluetooth-pakketten van de grote tag |
 | `tag.js` | Verbinden, versturen en het lampje |
 | `taglist.js` | De lijst met tags en de voortgang |
 | `design.js` | Rekenwerk voor onderdelen, kleuren en draaien |

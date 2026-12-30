@@ -39,6 +39,17 @@
                         <com.google.android.material.button.MaterialButton android:id="@+id/scan_button" style="@style/Button.Esl.Outlined" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/scan" />
                     </LinearLayout>
                     <androidx.recyclerview.widget.RecyclerView android:id="@+id/tag_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:nestedScrollingEnabled="false" />
+                    <LinearLayout android:id="@+id/slot_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="16dp" android:visibility="gone">
+                        <TextView style="@style/Label.Esl" android:text="@string/slot" />
+                        <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/slot_group" style="@style/ToggleGroup.Esl" app:checkedButton="@id/slot_1">
+                            <com.google.android.material.button.MaterialButton android:id="@+id/slot_1" style="@style/Button.Esl.Toggle" android:text="@string/slot_1" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/slot_2" style="@style/Button.Esl.Toggle" android:text="@string/slot_2" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/slot_3" style="@style/Button.Esl.Toggle" android:text="@string/slot_3" />
+                            <com.google.android.material.button.MaterialButton android:id="@+id/slot_4" style="@style/Button.Esl.Toggle" android:text="@string/slot_4" />
+                        </com.google.android.material.button.MaterialButtonToggleGroup>
+                        <TextView style="@style/Label.Esl" android:text="@string/slot_help" />
+                        <com.google.android.material.button.MaterialButton android:id="@+id/slot_show" style="@style/Button.Esl.Outlined" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/slot_show" />
+                    </LinearLayout>
                 </LinearLayout>            </com.google.android.material.card.MaterialCardView>
             <com.google.android.material.card.MaterialCardView style="@style/Card.Esl">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
@@ -218,6 +229,7 @@
                         <com.google.android.material.slider.Slider android:id="@+id/led_blue" android:layout_width="match_parent" android:layout_height="wrap_content" android:contentDescription="@string/led_blue" android:stepSize="1" android:valueFrom="0" android:valueTo="1" android:value="0" />
                         <com.google.android.material.button.MaterialButton android:id="@+id/led_program_button" style="@style/Button.Esl.Outlined" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/led_program_open" />
                         <TextView style="@style/Label.Esl" android:text="@string/led_help" />
+                        <TextView android:id="@+id/led_large" style="@style/Label.Esl" android:text="@string/led_large" android:visibility="gone" />
                         <TextView android:id="@+id/led_warning" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@color/red_light" />
                         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp">
                             <com.google.android.material.button.MaterialButton android:id="@+id/led_start" style="@style/Button.Esl.Filled" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:layout_weight="1" android:text="@string/led_start" />

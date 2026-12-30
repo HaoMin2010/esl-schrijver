@@ -59,6 +59,7 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
 
     private var bitmap: Bitmap? = null
     private var rotation = 0
+    private var barcode = true
     private val screen = RectF()
     private val body = RectF()
     private val bitmapPaint = Paint().apply { isFilterBitmap = false }
@@ -115,7 +116,12 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
         },
     )
 
-    fun show(bitmap: Bitmap, rotation: Int, parts: List<Part>, ink: Map<Int, Box>, selectedId: Int?, grid: Boolean) {
+    /** Zonder [barcode] is de rand rondom even breed. */
+    fun show(
+        bitmap: Bitmap, rotation: Int, parts: List<Part>, ink: Map<Int, Box>, selectedId: Int?, grid: Boolean,
+        barcode: Boolean = true,
+    ) {
+        this.barcode = barcode
         this.grid = grid
         this.bitmap = bitmap
         this.rotation = rotation
@@ -127,8 +133,8 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
 
     override fun onDraw(canvas: Canvas) {
         val b = bitmap ?: return
-        val side = b.width.coerceAtLeast(b.height) * 0.16f
-        val rim = side * 0.35f
+        val rim = b.width.coerceAtLeast(b.height) * 0.056f
+        val side = if (barcode) rim / 0.35f else rim
         val landscape = b.width > b.height
         val totalW = b.width + if (landscape) 2 * side else 2 * rim
         val totalH = b.height + if (landscape) 2 * rim else 2 * side
@@ -144,7 +150,7 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
         canvas.drawRoundRect(body, corner, corner, casePaint)
         val border = 3 * scale
         canvas.drawRect(screen.left - border, screen.top - border, screen.right + border, screen.bottom + border, rimPaint)
-        drawBarcode(canvas, side * scale)
+        if (barcode) drawBarcode(canvas, side * scale)
         canvas.drawBitmap(b, null, screen, bitmapPaint)
         if (grid) drawGrid(canvas, b)
         if (strokes == null) drawSelection(canvas) else drawStrokes(canvas)
@@ -373,7 +379,7 @@ class TagPreviewView(context: Context, attrs: AttributeSet?) : View(context, att
         } else {
             PartGeometry.resize(
                 part.box, grip.first, grip.second, x, y, b.width, b.height, proportional = !part.isText,
-                angle = part.angle, largest = part.maxSize,
+                angle = part.angle, largest = part.maxSize(b.width, b.height),
             )
         }
         guideX = placed.guideX

@@ -1,9 +1,10 @@
 // Het hoofdscherm, het scherm Ontwerpen en alles wat daar op knoppen reageert.
-import * as D from './design.js';
+import * as D from './design.js?v=1.3';
 import * as store from './store.js';
-import * as tag from './tag.js?v=1.1';
-import { createPreview } from './preview.js';
-import { encode, render, toCanvas } from './render.js';
+import * as tag from './tag.js?v=1.3';
+import { tagFormat } from './taglist.js?v=1.3';
+import { createPreview } from './preview.js?v=1.3';
+import { encode, render, toCanvas } from './render.js?v=1.3';
 
 const { KIND, NONE } = D;
 const MAX_STEPS = 30;
@@ -74,12 +75,13 @@ function select(id) {
 const nextId = () => Math.max(0, ...design.parts.map((p) => p.id)) + 1;
 
 function addPart(kind) {
-  const [w, h] = { [KIND.TEXT]: [110, 36], [KIND.LINE]: [100, 3], [KIND.OVAL]: [50, 50], [KIND.TRIANGLE]: [50, 50] }[kind] ?? [80, 50];
+  const [w, h] = ({ [KIND.TEXT]: [110, 36], [KIND.LINE]: [100, 3], [KIND.OVAL]: [50, 50], [KIND.TRIANGLE]: [50, 50] }[kind] ?? [80, 50])
+    .map((size) => D.scaled(design, size));
   // Iets verschoven, zodat nieuwe onderdelen niet precies op elkaar liggen.
   const shift = (design.parts.length % 5) * 6;
   const x = Math.trunc((D.widthOf(design) - w) / 2) + shift;
   const y = Math.trunc((D.heightOf(design) - h) / 2) + shift;
-  const part = D.newPart(nextId(), kind, { x, y, w, h });
+  const part = D.newPart(nextId(), kind, { x, y, w, h }, D.scaled(design, 24));
   selectedId = part.id;
   editParts((parts) => [...parts, part]);
 }
@@ -113,8 +115,14 @@ function turnTag() {
   edit({ rotation: next.rotation, offsetX: 0, offsetY: 0, parts: after });
 }
 
+/** Wisselt tussen de kleine en de grote tag; alles schaalt mee. */
+function switchFormat() {
+  const next = D.convert(design, D.FORMATS[D.formatOf(design)].other, photo);
+  edit({ ...next, zoom: D.clamp(next.zoom, D.MIN_ZOOM, D.MAX_ZOOM) });
+}
+
 function movePhoto(dx, dy, factor, gesture) {
-  const zoom = D.clamp(design.zoom * factor, 0.2, 10);
+  const zoom = D.clamp(design.zoom * factor, D.MIN_ZOOM, D.MAX_ZOOM);
   const change = zoom / design.zoom;
   // De foto blijft altijd voor een deel in beeld.
   const limit = Math.max(1, zoom);
@@ -196,10 +204,17 @@ const choices = Object.fromEntries([...document.querySelectorAll('.choices')].ma
 function show() {
   const result = render(design, photo);
   const part = selectedPart();
+  const format = D.FORMATS[D.formatOf(design)];
   ui.preview.classList.toggle('tall', design.rotation % 2 === 1);
+  ui.preview.classList.toggle('large', D.formatOf(design) === 'groot');
   preview.show({ design, result, selectedId, hasPhoto: Boolean(photo) });
   ui.subtitle.textContent = ui.designs.hidden ? design.name : '';
-  ui.orientation.textContent = ORIENTATIONS[design.rotation];
+  ui.orientation.textContent = `${format.label} · ${ORIENTATIONS[design.rotation]}`;
+  ui.switchFormat.textContent = `Maak ${format.other}`;
+  ui.partWidth.max = format.long;
+  ui.partHeight.max = format.long;
+  ui.textSize.max = D.scaled(design, 100);
+  showTagHelp();
   ui.undo.disabled = !history.length;
   ui.partsHelp.hidden = Boolean(part);
   showLayers();
@@ -298,6 +313,7 @@ function dragLayer(event, item, grip) {
 
 click(ui.undo, undo);
 click(ui.rotate, turnTag);
+click(ui.switchFormat, switchFormat);
 click(ui.addText, () => {
   addPart(KIND.TEXT);
   ui.text.focus();
@@ -380,6 +396,12 @@ on(document, 'keydown', (event) => {
 
 const ledColor = () => ({ red: ui.ledRed.checked, green: ui.ledGreen.checked, blue: ui.ledBlue.checked });
 
+/** Maakt het beeld per formaat, en maar één keer; een latere wijziging verandert Opnieuw dus niet. */
+function imagesOf(source, picture) {
+  const ready = {};
+  return (format) => (ready[format] ??= encode(format, source, picture));
+}
+
 const openMenus = new Set();
 
 function tagItem({ code, name, selected }, busy) {
@@ -400,7 +422,7 @@ function tagItem({ code, name, selected }, busy) {
   title.textContent = label;
   const detail = document.createElement('small');
   const progress = tag.progress.get(code);
-  detail.textContent = [name && code, progress?.text].filter(Boolean).join(' · ');
+  detail.textContent = [name && code, tagFormat({ code }) === 'groot' && D.FORMATS.groot.label, progress?.text].filter(Boolean).join(' · ');
   detail.classList.toggle('error', progress?.kind === 'failed');
   text.append(title, detail);
   choice.append(box, text);
@@ -445,6 +467,14 @@ function tagItem({ code, name, selected }, busy) {
   return item;
 }
 
+function showTagHelp() {
+  const fits = tag.selected().every((t) => tagFormat(t) === D.formatOf(design));
+  if (!tag.tags.length) ui.tagText.textContent = 'Nog geen tag gekoppeld';
+  else {
+    ui.tagText.textContent = `Alle aangevinkte tags krijgen hetzelfde ontwerp.${fits ? '' : ' Op een tag met een ander formaat wordt het passend gemaakt, met witte randen.'}`;
+  }
+}
+
 function showTag() {
   const { kind, text, percent } = tag.state;
   const busy = kind === 'busy' || kind === 'pick';
@@ -455,14 +485,18 @@ function showTag() {
   const focused = ui.tagList.contains(document.activeElement) && document.activeElement.id;
   ui.tagList.replaceChildren(...tag.tags.map((t) => tagItem(t, busy)));
   if (focused) document.getElementById(focused)?.focus();
-  ui.tagText.textContent = tag.tags.length ? 'Alle aangevinkte tags krijgen hetzelfde ontwerp.' : 'Nog geen tag gekoppeld';
+  showTagHelp();
   ui.scan.textContent = tag.tags.length ? 'Tag toevoegen' : 'Tag zoeken';
   ui.scan.disabled = busy;
   ui.send.disabled = !ready;
   ui.send.textContent = chosen > 1 ? `Versturen naar ${chosen} tags` : 'Versturen';
   // Een brandend lampje moet altijd uit kunnen, ook als de vinkjes zijn weggehaald.
   ui.ledStop.disabled = !ready && kind !== 'lit';
-  ui.ledStart.disabled = !ready || tooMany || !Object.values(color).includes(true);
+  // Rood doet niets op de grote tag.
+  const formats = tag.selected().map(tagFormat);
+  const visible = color.green || color.blue || (color.red && formats.includes('klein'));
+  ui.ledStart.disabled = !ready || tooMany || !visible;
+  ui.ledLarge.hidden = !formats.includes('groot');
   ui.ledWarning.hidden = !tooMany;
   ui.ledWarning.textContent = `Het lampje werkt bij maximaal ${tag.MAX_PARALLEL} tags tegelijk. Vink er minder aan.`;
   ui.ledSwatch.style.background = `rgb(${color.red * 255} ${color.green * 255} ${color.blue * 255})`;
@@ -479,7 +513,8 @@ function showTag() {
 
 click(ui.scan, tag.pair);
 click(ui.pick, tag.pickNext);
-click(ui.send, () => tag.sendImage(encode(design, photo)));click(ui.retry, tag.retry);
+click(ui.send, () => tag.sendImage(imagesOf(design, photo)));
+click(ui.retry, tag.retry);
 choices.ledMode.choose(0);
 choices.ledMode.onChoice((i) => choices.ledMode.choose(i));
 for (const input of [ui.ledRed, ui.ledGreen, ui.ledBlue]) on(input, 'change', showTag);
@@ -558,16 +593,16 @@ click(ui.save, async () => {
 
 /** Begint met een leeg ontwerp. Tags en opgeslagen ontwerpen blijven zoals ze zijn. */
 click(ui.newProject, async () => {
-  if (isUnsaved()) {
-    const { choice } = await ask({
-      title: 'Wijzigingen niet opgeslagen',
-      text: 'Als je een nieuw project begint, raak je de wijzigingen in je huidige ontwerp kwijt. Sla het eerst op als je het wilt bewaren.',
-      ok: 'Nieuw project',
-    });
-    if (choice !== 'ok') return;
-  }
+  const lose = 'Als je een nieuw project begint, raak je de wijzigingen in je huidige ontwerp kwijt. Sla het eerst op als je het wilt bewaren. ';
+  const { choice } = await ask({
+    title: 'Nieuw project',
+    text: `${isUnsaved() ? lose : ''}Voor welke tag maak je het? Klein is 2,13 inch, groot is 4,2 inch. Je kunt later nog wisselen.`,
+    ok: 'Groot',
+    other: 'Klein',
+  });
+  if (choice === 'cancel') return;
   project += 1;
-  design = D.newDesign();
+  design = D.newDesign(choice === 'ok' ? 'groot' : 'klein');
   photo = null;
   saved = { design: JSON.stringify(design), photo };
   history = [];
@@ -665,7 +700,7 @@ async function designItem({ id, design: stored, photo: blob }) {
   };
   menu.append(
     action('Direct versturen', () => {
-      if (tag.selected().length) tag.sendImage(encode(stored, picture));
+      if (tag.selected().length) tag.sendImage(imagesOf(stored, picture));
       else toast('Koppel een tag op het hoofdscherm en vink hem aan.');
     }),
     action('Naam wijzigen', async () => {
